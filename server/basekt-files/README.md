@@ -3,7 +3,7 @@
 `install(BaseKtFiles)`: buckets with limits and permissions, streamed uploads, downloads with byte ranges and safe headers, and `file` fields kept in step with their files.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-files:0.2.0") }
+dependencies { implementation("io.github.basekt:basekt-files:0.19.0") }
 ```
 
 Builds on: basekt-server, basekt-storage.

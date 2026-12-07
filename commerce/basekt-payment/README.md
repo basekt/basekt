@@ -3,7 +3,7 @@
 The `PaymentProvider` SPI: sessions, exact multi-decimal amounts, and optional capabilities for signed webhooks, on-chain transfer verification, refunds and payouts, with no Ktor dependency.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-payment:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-payment:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

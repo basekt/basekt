@@ -3,7 +3,7 @@
 `install(BaseKtAudit)`: a log of every create, update, delete and action, with who made it, when, and what changed, written in the same transaction as the write.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-audit:0.2.0") }
+dependencies { implementation("io.github.basekt:basekt-audit:0.19.0") }
 ```
 
 Builds on: basekt-server.

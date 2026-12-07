@@ -3,7 +3,7 @@
 `install(BaseKtNotify)`: send an event to a channel that staff choose in the admin panel, through the `ChannelSender` SPI.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-notify:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-notify:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

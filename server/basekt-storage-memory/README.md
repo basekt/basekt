@@ -3,7 +3,7 @@
 An in-memory `BlobStore`, for tests, samples and prototypes.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-storage-memory:0.2.0") }
+dependencies { implementation("io.github.basekt:basekt-storage-memory:0.19.0") }
 ```
 
 Builds on: basekt-storage.

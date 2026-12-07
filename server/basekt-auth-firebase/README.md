@@ -3,7 +3,7 @@
 Firebase ID tokens as an identity: a Ktor JWT provider that verifies them against Google's rotating public keys, with no Firebase Admin SDK, and maps the uid and custom claims to roles and record-scope attributes.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-auth-firebase:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-auth-firebase:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

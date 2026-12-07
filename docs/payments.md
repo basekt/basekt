@@ -12,12 +12,12 @@ Outbound HTTP providers accept a shared Ktor `HttpClient` (including `MockEngine
 
 ```kotlin
 dependencies {
-    implementation("io.github.basekt:basekt-payments:0.3.0-SNAPSHOT")
-    implementation("io.github.basekt:basekt-payment-paymongo:0.3.0-SNAPSHOT")
-    implementation("io.github.basekt:basekt-payment-paymentwall:0.3.0-SNAPSHOT")
-    implementation("io.github.basekt:basekt-payment-lemonsqueezy:0.3.0-SNAPSHOT")
+    implementation("io.github.basekt:basekt-payments:0.19.0")
+    implementation("io.github.basekt:basekt-payment-paymongo:0.19.0")
+    implementation("io.github.basekt:basekt-payment-paymentwall:0.19.0")
+    implementation("io.github.basekt:basekt-payment-lemonsqueezy:0.19.0")
     implementation("io.github.basekt:basekt-payment-hitpay:0.19.0")
-    implementation("io.github.basekt:basekt-payment-kaia:0.3.0-SNAPSHOT")
+    implementation("io.github.basekt:basekt-payment-kaia:0.19.0")
 }
 ```
 

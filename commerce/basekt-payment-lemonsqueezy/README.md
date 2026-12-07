@@ -3,7 +3,7 @@
 A `PaymentProvider` and `WebhookVerifiable` adapter for [Lemon Squeezy](https://docs.lemonsqueezy.com/api) over Ktor `HttpClient`: JSON:API (`application/vnd.api+json`) checkouts, subscription customer-portal URLs, and constant-time HMAC-SHA256 `X-Signature` webhook verification.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-payment-lemonsqueezy:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-payment-lemonsqueezy:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

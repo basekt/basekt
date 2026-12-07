@@ -3,7 +3,7 @@
 A `PaymentProvider` and `WebhookVerifiable` adapter for [Paymentwall](https://docs.paymentwall.com/) Digital Goods (`/api/ps`) and Subscriptions (`/api/subscription`), with Signature v3 (`SHA-256`) widget URL signing, sender IP allowlist enforcement, and plain-text `"OK"` pingback responses.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-payment-paymentwall:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-payment-paymentwall:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

@@ -6,7 +6,7 @@ A `PaymentProvider` for [HitPay](https://docs.hitpayapp.com/) over Ktor `HttpCli
 dependencies { implementation("io.github.basekt:basekt-payment-hitpay:0.19.0") }
 ```
 
-New in 0.19.0, which isn't released yet. Until it is, use the snapshot: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).
+New in 0.19.0.
 
 Builds on: basekt-payment, ktor-client-core.
 

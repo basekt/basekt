@@ -3,7 +3,7 @@
 A `DataSource` over MongoDB: one collection per resource, ObjectId ids and references, transactions with nested rollback, `migrate()` for indexes, and every capability. It reads collections another program wrote as they are.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-data-mongo:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-data-mongo:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

@@ -3,7 +3,7 @@
 `install(BaseKt)`: a REST API for every resource of a schema, with permissions and record scopes, validation, hooks, actions and workflows, and typed errors. It is a plain Ktor plugin.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-server:0.2.0") }
+dependencies { implementation("io.github.basekt:basekt-server:0.19.0") }
 ```
 
 Builds on: basekt-data, basekt-schema.

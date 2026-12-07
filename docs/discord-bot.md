@@ -5,7 +5,7 @@ application starts, registers your slash commands, answers them, and disconnects
 no BaseKt schema, so a Ktor app that only wants a bot can install it alone.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-discord:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-discord:0.19.0") }
 ```
 
 ## Use

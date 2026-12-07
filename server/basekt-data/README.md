@@ -3,7 +3,7 @@
 The `DataSource` SPI: queries and filters that no database owns, keyset cursor pagination, batched loading and transactions, plus optional capabilities (`Counting`, `Sequencing`, `ConditionalWrites`, `Aggregating`) and a typed `Repository`. Adapters implement it, and the server depends only on it.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-data:0.2.0") }
+dependencies { implementation("io.github.basekt:basekt-data:0.19.0") }
 ```
 
 Builds on: basekt-schema.
