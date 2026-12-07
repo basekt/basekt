@@ -3,7 +3,7 @@
 A `BlobStore` for S3, MinIO, R2 and other S3-compatible services: Signature V4 with no SDK, multipart uploads, byte ranges and presigned URLs.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-storage-s3:0.2.0") }
+dependencies { implementation("io.github.basekt:basekt-storage-s3:0.19.0") }
 ```
 
 Builds on: basekt-storage.

@@ -3,7 +3,7 @@
 `install(BaseKtAdmin)`: a JSON admin API generated from the schema: a per-caller schema, lists with search, filters and sort, CRUD, bulk delete, restore of deleted records and CSV export, reports, and its TypeScript types.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-admin-api:0.2.0") }
+dependencies { implementation("io.github.basekt:basekt-admin-api:0.19.0") }
 ```
 
 Builds on: basekt-server.

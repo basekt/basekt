@@ -3,7 +3,7 @@
 `install(BaseKtPayments)`: multi-provider payment sessions, signed webhooks and pingbacks, on-chain transfer confirmation, atomic replay protection, refunds and payouts over any `PaymentProvider` (`PayMongo`, `Paymentwall`, `Lemon Squeezy`, `HitPay`, `Kaia USDT`, in-memory...).
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-payments:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-payments:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

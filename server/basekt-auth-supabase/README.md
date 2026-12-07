@@ -3,7 +3,7 @@
 Supabase Auth access tokens as an identity: a Ktor provider that verifies them against Supabase GoTrue or locally via HMAC-SHA256 JWT secret, and maps user IDs, roles and record-scope attributes to BaseKt callers.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-auth-supabase:0.4.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-auth-supabase:0.19.0") }
 ```
 
 Builds on: `basekt-auth`.

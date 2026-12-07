@@ -3,7 +3,7 @@
 Ktor Authentication adapters (JWT and bearer tokens) that map roles and scope attributes from the caller to schema permissions, with typed 401 and 403 answers.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-auth:0.2.0") }
+dependencies { implementation("io.github.basekt:basekt-auth:0.19.0") }
 ```
 
 Builds on: basekt-server.

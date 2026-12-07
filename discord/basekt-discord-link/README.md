@@ -3,7 +3,7 @@
 `AccountLinker` and the `PendingLinkStore` and `LinkedAccounts` SPIs: link an account to a Discord user with a one-time code, with no Ktor or Discord dependency.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-discord-link:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-discord-link:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

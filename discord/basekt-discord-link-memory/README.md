@@ -3,7 +3,7 @@
 In-memory `PendingLinkStore` and `LinkedAccounts` for tests, samples and prototypes. Both pass the contract suites in `basekt-testing`.
 
 ```kotlin
-dependencies { testImplementation("io.github.basekt:basekt-discord-link-memory:0.3.0-SNAPSHOT") }
+dependencies { testImplementation("io.github.basekt:basekt-discord-link-memory:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

@@ -3,7 +3,7 @@
 A `PaymentProvider` over [`paymongo-kotlin`](https://github.com/ronjunevaldoz/KotlinPaymongo) (`1.3.0`) for Philippine payment rails: GCash, Maya (`paymaya`), QRPh, GrabPay, ShopeePay, Billease, direct online banking and cards. Implements `WebhookVerifiable` and `Refundable`, with no Ktor server dependency.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-payment-paymongo:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-payment-paymongo:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

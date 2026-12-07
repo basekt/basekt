@@ -7,8 +7,8 @@ call it from any bot.
 
 ```kotlin
 dependencies {
-    implementation("io.github.basekt:basekt-discord-link:0.3.0-SNAPSHOT")
-    testImplementation("io.github.basekt:basekt-discord-link-memory:0.3.0-SNAPSHOT")
+    implementation("io.github.basekt:basekt-discord-link:0.19.0")
+    testImplementation("io.github.basekt:basekt-discord-link-memory:0.19.0")
 }
 ```
 

@@ -3,7 +3,7 @@
 A `ChannelSender` that posts notifications to named Discord channel webhooks, with no bot and no gateway connection.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-notify-discord:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-notify-discord:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

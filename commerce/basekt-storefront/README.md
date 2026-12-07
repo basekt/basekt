@@ -3,7 +3,7 @@
 `install(BaseKtStorefront)`: a shop generated from the schema. Declare `storefront { }` on a resource and BaseKt serves its listing and detail pages and a public JSON API. Only the fields the block names are public.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-storefront:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-storefront:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

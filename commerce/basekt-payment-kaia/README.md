@@ -3,7 +3,7 @@
 A `PaymentProvider` for Kaia KIP-7 / ERC-20 tokens (by default Tether USD, `0xd077a400968890eacc75cdc901f0356c943e4fdb`, 6 decimals) over Ktor `HttpClient` and standard EVM JSON-RPC 2.0, with no heavy Web3j SDK dependency. Implements `OnChainConfirmable` for inbound checkout and `PayoutCapable` for gas-checked outbound disbursements.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-payment-kaia:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-payment-kaia:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

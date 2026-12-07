@@ -3,7 +3,7 @@
 An optional umbrella over the modules for selling online. Depend on it to get them all, or on one module alone.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-commerce:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-commerce:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

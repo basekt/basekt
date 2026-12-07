@@ -3,7 +3,7 @@
 `install(BaseKtOpenApi)`: an OpenAPI 3.1 document of BaseKt's REST API, generated from the schema, for clients in any language to generate typed code from.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-openapi:0.2.0") }
+dependencies { implementation("io.github.basekt:basekt-openapi:0.19.0") }
 ```
 
 Builds on: basekt-server.

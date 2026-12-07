@@ -3,7 +3,7 @@
 Resources, typed fields, relations, validation and permissions as data. A schema has a Kotlin DSL, a JSON form and typed models, and is checked when it is built. It is a multiplatform module with no Ktor and no database, so a client can read the same schema a server serves.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-schema:0.2.0") }
+dependencies { implementation("io.github.basekt:basekt-schema:0.19.0") }
 ```
 
 ## Use

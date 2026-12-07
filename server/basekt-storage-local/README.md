@@ -3,7 +3,7 @@
 A `BlobStore` over a local directory: files under one directory, written atomically.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-storage-local:0.2.0") }
+dependencies { implementation("io.github.basekt:basekt-storage-local:0.19.0") }
 ```
 
 Builds on: basekt-storage.

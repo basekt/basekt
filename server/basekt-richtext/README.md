@@ -3,7 +3,7 @@
 `install(BaseKtRichText)`: checks the Markdown fields of a schema on every write (no raw HTML, safe links, formulas, size), and renders them to safe HTML and plain text. Formulas are TeX in the text, drawn by the client with KaTeX or MathJax.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-richtext:0.3.0-SNAPSHOT") }
+dependencies { implementation("io.github.basekt:basekt-richtext:0.19.0") }
 ```
 
 In the latest `main`, published as a snapshot until 0.3.0 is released: see [Getting started](https://basekt.github.io/basekt/getting-started/#snapshots).

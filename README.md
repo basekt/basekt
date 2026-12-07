@@ -6,9 +6,7 @@ office or anything else that needs a backend and an admin, without handing your 
 
 **📖 Documentation: [basekt.github.io/basekt](https://basekt.github.io/basekt/)**
 
-> **Status: 0.1.0 is on Maven Central.** It has the schema, the data SPI with its in-memory and Exposed adapters and
-> contract tests, the `install(BaseKt)` REST plugin with hooks, Ktor auth adapters, the JSON admin API, and the sample
-> shop. The admin panel, `basekt-admin-ui`, works on `main` and ships in 0.2.0.
+> **Status: 0.19.0 is on Maven Central**, with every module in the tables below. The sample shop isn't published.
 
 ## What it looks like
 
@@ -57,16 +55,16 @@ Every module is on Maven Central as `io.github.basekt:<module>:<version>`:
 
 ```kotlin
 dependencies {
-    implementation("io.github.basekt:basekt-server:0.1.0")
-    implementation("io.github.basekt:basekt-data-exposed:0.1.0")   // or basekt-data-memory
-    implementation("io.github.basekt:basekt-auth:0.1.0")
-    implementation("io.github.basekt:basekt-admin-api:0.1.0")
-    implementation("io.github.basekt:basekt-admin-ui:0.2.0")      // from 0.2.0
-    testImplementation("io.github.basekt:basekt-testing:0.1.0")
+    implementation("io.github.basekt:basekt-server:0.19.0")
+    implementation("io.github.basekt:basekt-data-exposed:0.19.0")   // or basekt-data-memory
+    implementation("io.github.basekt:basekt-auth:0.19.0")
+    implementation("io.github.basekt:basekt-admin-api:0.19.0")
+    implementation("io.github.basekt:basekt-admin-ui:0.19.0")
+    testImplementation("io.github.basekt:basekt-testing:0.19.0")
 }
 ```
 
-The latest `main` is published as `0.3.0-SNAPSHOT` to Maven Central's snapshots repository
+The latest `main` is published as `0.20.0-SNAPSHOT` to Maven Central's snapshots repository
 (`https://central.sonatype.com/repository/maven-snapshots/`). Releases are cut by pushing a version tag; see
 [RELEASING.md](RELEASING.md).
 

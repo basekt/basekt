@@ -3,7 +3,7 @@
 The `BlobStore` SPI: streamed puts and reads of bytes under validated keys, byte ranges, and optional listing and presigned URLs. `basekt-files` keeps its buckets over any store.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-storage:0.2.0") }
+dependencies { implementation("io.github.basekt:basekt-storage:0.19.0") }
 ```
 
 ## Use

@@ -3,7 +3,7 @@
 The `DataSourceContract`, `BlobStoreContract` and `PaymentProviderContract` suites every adapter runs, and `testApplication` fixtures.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-testing:0.2.0") }
+dependencies { implementation("io.github.basekt:basekt-testing:0.19.0") }
 ```
 
 ## Use

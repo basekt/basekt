@@ -9,8 +9,8 @@ need no bot or gateway connection for it.
 
 ```kotlin
 dependencies {
-    implementation("io.github.basekt:basekt-notify:0.3.0-SNAPSHOT")
-    implementation("io.github.basekt:basekt-notify-discord:0.3.0-SNAPSHOT")
+    implementation("io.github.basekt:basekt-notify:0.19.0")
+    implementation("io.github.basekt:basekt-notify-discord:0.19.0")
 }
 ```
 

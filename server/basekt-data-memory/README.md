@@ -3,7 +3,7 @@
 An in-memory `DataSource`, for tests, samples and prototypes. It offers every capability and passes the contract suite.
 
 ```kotlin
-dependencies { implementation("io.github.basekt:basekt-data-memory:0.2.0") }
+dependencies { implementation("io.github.basekt:basekt-data-memory:0.19.0") }
 ```
 
 Builds on: basekt-data.
