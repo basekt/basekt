@@ -28,6 +28,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 /** A made-up bakery: loaves by baker, sold in slices, with a cost price shoppers must never see. */
 private val bakery = schema {
@@ -69,7 +70,36 @@ private val nursery = schema {
     }
 }
 
+/** A made-up flower stall that keeps the bouquets and bunch sizes it takes off sale. */
+private val stall = schema {
+    resource("bouquets") {
+        string("name") { required() }
+        decimal("price") { required() }
+        enum("colour", listOf("red", "white"))
+        hasMany("bunches", "bunches", foreignField = "bouquetId")
+        softDelete()
+        storefront { title("name"); price("price"); filters("colour"); variants("bunches", by = "size") }
+    }
+    resource("bunches") {
+        belongsTo("bouquet", "bouquets", field = "bouquetId") { required() }
+        string("size") { required() }
+        softDelete()
+    }
+}
+
 private fun text(value: String) = Value.Text(value)
+
+private suspend fun DataSource.seedStall(): Map<String, String> {
+    fun id(record: Map<String, Value?>) = (record[Resource.ID] as Value.Text).value
+    val bouquets = stall.resource("bouquets")!!
+    val bunches = stall.resource("bunches")!!
+    val gone = Value.Timestamp(Instant.parse("2026-12-01T08:00:00Z"))
+    val roses = id(create(bouquets, mapOf("name" to text("Roses"), "price" to Value.Decimal.of("12"), "colour" to text("red"))))
+    val lilies = id(create(bouquets, mapOf("name" to text("Lilies"), "price" to Value.Decimal.of("9"), "colour" to text("white"), "deletedAt" to gone)))
+    create(bunches, mapOf("bouquetId" to text(roses), "size" to text("dozen")))
+    create(bunches, mapOf("bouquetId" to text(roses), "size" to text("single"), "deletedAt" to gone))
+    return mapOf("roses" to roses, "lilies" to lilies)
+}
 
 private suspend fun DataSource.seedBakery(): Map<String, String> {
     fun id(record: Map<String, Value?>) = (record[Resource.ID] as Value.Text).value
@@ -138,6 +168,19 @@ class StorefrontTest {
         val cursor = first["nextCursor"]!!.jsonPrimitive.content
         val second = client.get("/shop/api/loaves?limit=2&sort=price&cursor=$cursor").bodyAsText().json()
         assertEquals(listOf("dark"), second["items"]!!.jsonArray.map { it.jsonObject["code"]!!.jsonPrimitive.content })
+    }
+
+    @Test
+    fun `records deleted and kept stay out of the shop`() {
+        lateinit var ids: Map<String, String>
+        shop(stall, { ids = seedStall() }) {
+            val items = client.get("/shop/api/bouquets").bodyAsText().json()["items"]!!.jsonArray
+            assertEquals(listOf("Roses"), items.map { it.jsonObject["name"]!!.jsonPrimitive.content })
+            assertEquals(HttpStatusCode.NotFound, client.get("/shop/api/bouquets/${ids["lilies"]}").status)
+            val variants = client.get("/shop/api/bouquets/${ids["roses"]}").bodyAsText().json()["variants"]!!.jsonArray
+            assertEquals(listOf("dozen"), variants.map { it.jsonObject["label"]!!.jsonPrimitive.content })
+            assertEquals(emptyList(), client.get("/shop/api/bouquets?colour=white").bodyAsText().json()["items"]!!.jsonArray.toList())
+        }
     }
 
     @Test

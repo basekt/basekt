@@ -326,7 +326,11 @@ function DeleteButton({ resource, id, onDeleted }: { resource: AdminResource; id
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {id}?</AlertDialogTitle>
-            <AlertDialogDescription>This removes the record from {humanize(resource.name).toLowerCase()}. It can't be undone.</AlertDialogDescription>
+            <AlertDialogDescription>
+              {resource.deletedField != null
+                ? `This moves the record to the deleted ${humanize(resource.name).toLowerCase()}, where it can be restored.`
+                : `This removes the record from ${humanize(resource.name).toLowerCase()}. It can't be undone.`}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

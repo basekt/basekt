@@ -188,6 +188,14 @@ public class ModelBuilder<T> @PublishedApi internal constructor(
         actions += ActionBuilder(name, target).apply(block).build()
     }
 
+    /**
+     * Keeps deleted records: makes [property], an instant, hold when a record was deleted. See
+     * [ResourceBuilder.softDelete].
+     */
+    public fun softDelete(property: KProperty1<T, *>) {
+        builder(property.name).deletedAt()
+    }
+
     /** Makes [property], an enum, the state of a [Workflow] that starts in [initial]. See [ResourceBuilder.workflow]. */
     public fun workflow(property: KProperty1<T, *>, initial: String, block: WorkflowBuilder.() -> Unit) {
         workflow = WorkflowBuilder(property.name, initial).apply(block).build()

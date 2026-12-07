@@ -1879,12 +1879,36 @@
             "$ref": "#/components/parameters/customers.name.null"
           },
           {
+            "$ref": "#/components/parameters/customers.deletedAt"
+          },
+          {
+            "$ref": "#/components/parameters/customers.deletedAt.ne"
+          },
+          {
+            "$ref": "#/components/parameters/customers.deletedAt.gt"
+          },
+          {
+            "$ref": "#/components/parameters/customers.deletedAt.gte"
+          },
+          {
+            "$ref": "#/components/parameters/customers.deletedAt.lt"
+          },
+          {
+            "$ref": "#/components/parameters/customers.deletedAt.lte"
+          },
+          {
+            "$ref": "#/components/parameters/customers.deletedAt.in"
+          },
+          {
+            "$ref": "#/components/parameters/customers.deletedAt.null"
+          },
+          {
             "name": "sort",
             "in": "query",
-            "description": "The fields to sort by, in turn, such as `-name,id`: descending when prefixed with `-`.",
+            "description": "The fields to sort by, in turn, such as `-deletedAt,id`: descending when prefixed with `-`.",
             "schema": {
               "type": "string",
-              "pattern": "^-?(id|email|name)(,-?(id|email|name))*$"
+              "pattern": "^-?(id|email|name|deletedAt)(,-?(id|email|name|deletedAt))*$"
             }
           },
           {
@@ -1892,6 +1916,20 @@
           },
           {
             "$ref": "#/components/parameters/basekt.cursor"
+          },
+          {
+            "name": "deleted",
+            "in": "query",
+            "description": "Lists `only` the deleted records, or `include`s them, for callers who may delete them.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "exclude",
+                "only",
+                "include"
+              ],
+              "default": "exclude"
+            }
           }
         ],
         "responses": {
@@ -2013,6 +2051,22 @@
         ],
         "summary": "Get a record of customers",
         "description": "Needs one of the roles: staff.",
+        "parameters": [
+          {
+            "name": "deleted",
+            "in": "query",
+            "description": "`include` finds a deleted record too, for callers who may delete it.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "exclude",
+                "only",
+                "include"
+              ],
+              "default": "exclude"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The record.",
@@ -2028,6 +2082,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/basekt.badRequest"
           },
           "401": {
             "$ref": "#/components/responses/basekt.unauthorized"
@@ -2121,7 +2178,18 @@
           "customers"
         ],
         "summary": "Delete a record of customers",
-        "description": "Needs one of the roles: staff.",
+        "description": "Needs one of the roles: staff. The record is kept as deleted, with the records a cascade reaches, until it is restored or deleted for good.",
+        "parameters": [
+          {
+            "name": "permanent",
+            "in": "query",
+            "description": "`true` removes the record for good, deleted or not, instead of keeping it as deleted.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "Deleted.",
@@ -2130,6 +2198,9 @@
                 "$ref": "#/components/headers/basekt.requestId"
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/basekt.badRequest"
           },
           "401": {
             "$ref": "#/components/responses/basekt.unauthorized"
@@ -2251,6 +2322,30 @@
             "$ref": "#/components/parameters/customers.name.null"
           },
           {
+            "$ref": "#/components/parameters/customers.deletedAt"
+          },
+          {
+            "$ref": "#/components/parameters/customers.deletedAt.ne"
+          },
+          {
+            "$ref": "#/components/parameters/customers.deletedAt.gt"
+          },
+          {
+            "$ref": "#/components/parameters/customers.deletedAt.gte"
+          },
+          {
+            "$ref": "#/components/parameters/customers.deletedAt.lt"
+          },
+          {
+            "$ref": "#/components/parameters/customers.deletedAt.lte"
+          },
+          {
+            "$ref": "#/components/parameters/customers.deletedAt.in"
+          },
+          {
+            "$ref": "#/components/parameters/customers.deletedAt.null"
+          },
+          {
             "name": "groupBy",
             "in": "query",
             "description": "The fields to group by, comma-separated. An instant field may name a bucket: `placedAt:month` (`day`, `week`, `month` or `year`).",
@@ -2356,6 +2451,61 @@
           },
           "501": {
             "$ref": "#/components/responses/basekt.notImplemented"
+          },
+          "503": {
+            "$ref": "#/components/responses/basekt.unavailable"
+          }
+        },
+        "security": [
+          {
+            "basekt.auth": []
+          }
+        ]
+      }
+    },
+    "/api/customers/{id}/restore": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/basekt.id"
+        }
+      ],
+      "post": {
+        "operationId": "customers.restore",
+        "tags": [
+          "customers"
+        ],
+        "summary": "Restore a deleted record of customers",
+        "description": "Needs one of the roles: staff. Brings back the records its delete cascaded to as well. Refused while it points to a record that is still deleted.",
+        "responses": {
+          "200": {
+            "description": "The restored record.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/basekt.requestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/customers"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/basekt.unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/basekt.forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/basekt.notFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/basekt.conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/basekt.internalError"
           },
           "503": {
             "$ref": "#/components/responses/basekt.unavailable"
@@ -3939,6 +4089,15 @@
               "string",
               "null"
             ]
+          },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the record was deleted, set by the server: unset while it is live.",
+            "readOnly": true
           }
         }
       },
@@ -5406,6 +5565,82 @@
         "name": "name[null]",
         "in": "query",
         "description": "Keeps records whose `name` is (`true`) or isn't (`false`) null.",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "customers.deletedAt": {
+        "name": "deletedAt",
+        "in": "query",
+        "description": "Keeps records whose `deletedAt` equals the value.",
+        "schema": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "customers.deletedAt.ne": {
+        "name": "deletedAt[ne]",
+        "in": "query",
+        "description": "Keeps records whose `deletedAt` differs from the value.",
+        "schema": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "customers.deletedAt.gt": {
+        "name": "deletedAt[gt]",
+        "in": "query",
+        "description": "Keeps records whose `deletedAt` is greater than the value.",
+        "schema": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "customers.deletedAt.gte": {
+        "name": "deletedAt[gte]",
+        "in": "query",
+        "description": "Keeps records whose `deletedAt` is at least the value.",
+        "schema": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "customers.deletedAt.lt": {
+        "name": "deletedAt[lt]",
+        "in": "query",
+        "description": "Keeps records whose `deletedAt` is less than the value.",
+        "schema": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "customers.deletedAt.lte": {
+        "name": "deletedAt[lte]",
+        "in": "query",
+        "description": "Keeps records whose `deletedAt` is at most the value.",
+        "schema": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "customers.deletedAt.in": {
+        "name": "deletedAt[in]",
+        "in": "query",
+        "description": "Keeps records whose `deletedAt` is one of the comma-separated values.",
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "style": "form",
+        "explode": false
+      },
+      "customers.deletedAt.null": {
+        "name": "deletedAt[null]",
+        "in": "query",
+        "description": "Keeps records whose `deletedAt` is (`true`) or isn't (`false`) null.",
         "schema": {
           "type": "boolean"
         }

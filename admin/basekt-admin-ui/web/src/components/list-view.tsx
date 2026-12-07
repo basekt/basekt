@@ -11,10 +11,11 @@ import {
   Plus,
   Search,
   Table2,
+  Trash2,
   X,
 } from "lucide-react"
 import { ActionButtons } from "@/components/action-button"
-import { BulkActions, BulkFailures, ExportButton } from "@/components/bulk-actions"
+import { BulkActions, BulkFailures, ExportButton, type BulkVerb } from "@/components/bulk-actions"
 import { ErrorState } from "@/components/error-state"
 import { FilterBar } from "@/components/filter-bar"
 import { RecordInspector } from "@/components/record-view"
@@ -42,6 +43,9 @@ interface PageMark {
 }
 
 const UI_SEARCH_PARAMS = new Set(["_view", "_inspect"])
+
+/** The list parameter that shows a resource's deleted records, as `deleted=only`, where it keeps them. */
+const DELETED = "deleted"
 
 function serverSearch(search: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(search)
@@ -89,13 +93,25 @@ function ListPages({ resource, search }: { resource: AdminResource; search: URLS
   const detailLayout = resource.view?.detailLayout ?? "page"
   const orderField = resource.view?.orderField ?? null
   const viewMode: "grid" | "table" = cards && search.get("_view") !== "table" ? "grid" : "table"
-  const inspectedId = detailLayout !== "page" ? search.get("_inspect") : null
+  // A resource that keeps deleted records shows them apart, to callers who may delete: they restore them, or delete
+  // them for good. A deleted record has no page of its own, so its row links nowhere.
+  const keepsDeleted = resource.deletedField != null && can(resource, "delete")
+  const showingDeleted = keepsDeleted && search.get(DELETED) === "only"
+  const inspectedId = detailLayout !== "page" && !showingDeleted ? search.get("_inspect") : null
   const compactSplit = useMediaQuery("(max-width: 1023px)")
 
   const setViewMode = (mode: "grid" | "table") => {
     const next = new URLSearchParams(search)
     if (mode === "table") next.set("_view", "table")
     else next.delete("_view")
+    setSearch(next)
+  }
+
+  const showDeleted = (on: boolean) => {
+    const next = new URLSearchParams(search)
+    if (on) next.set(DELETED, "only")
+    else next.delete(DELETED)
+    next.delete("_inspect")
     setSearch(next)
   }
 
@@ -106,18 +122,23 @@ function ListPages({ resource, search }: { resource: AdminResource; search: URLS
     setSearch(next)
   }
 
-  const fields: (AdminField | { name: string; type: "id" })[] = [{ name: ID, type: "id" }, ...resource.fields]
+  // The deletion time is empty on every live record, so only the deleted records show it.
+  const shownFields = resource.fields.filter((field) => showingDeleted || field.name !== resource.deletedField)
+  const fields: (AdminField | { name: string; type: "id" })[] = [{ name: ID, type: "id" }, ...shownFields]
+  const hasQuery = [...querySearch.keys()].some((key) => key !== DELETED)
+  const emptyText = showingDeleted ? `No deleted records${hasQuery ? " match" : ""}.` : `No records${hasQuery ? " match" : " yet"}.`
   const items = page.data?.items ?? []
   const labels = page.data?.labels ?? {}
   // Selection is per page: moving to another page or reloading starts with none.
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkFailed, setBulkFailed] = useState<BulkFailure[]>([])
+  const [bulkVerb, setBulkVerb] = useState<BulkVerb>("deleted")
   const [reordering, setReordering] = useState(false)
   const [reorderError, setReorderError] = useState<unknown>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
 
   const selectable = can(resource, "delete")
-  const reorderable = orderField !== null && can(resource, "update")
+  const reorderable = orderField !== null && can(resource, "update") && !showingDeleted
   const pageIds = items.map(recordId)
   const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id))
   const toggle = (id: string, on: boolean) =>
@@ -129,8 +150,9 @@ function ListPages({ resource, search }: { resource: AdminResource; search: URLS
     })
   const linked = resource.links.length > 0
   const columns = fields.length + (selectable ? 1 : 0) + (reorderable ? 1 : 0) + (linked ? 1 : 0)
-  const afterBulkDelete = (failed: BulkFailure[]) => {
+  const afterBulk = (failed: BulkFailure[], verb: BulkVerb) => {
     setBulkFailed(failed)
+    setBulkVerb(verb)
     setSelected(new Set(failed.map((f) => f.id)))
     page.reload()
   }
@@ -183,7 +205,8 @@ function ListPages({ resource, search }: { resource: AdminResource; search: URLS
           cards={cards}
           items={items}
           loading={page.loading && !page.data}
-          hasQuery={querySearch.size > 0}
+          emptyText={emptyText}
+          linkable={!showingDeleted}
           selectable={selectable}
           selected={selected}
           onToggle={toggle}
@@ -253,7 +276,7 @@ function ListPages({ resource, search }: { resource: AdminResource; search: URLS
               ) : items.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={columns} className="h-24 text-center text-muted-foreground">
-                    No records{querySearch.size > 0 ? " match" : " yet"}.
+                    {emptyText}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -261,6 +284,8 @@ function ListPages({ resource, search }: { resource: AdminResource; search: URLS
                   <RecordRow
                     key={recordId(record)}
                     resource={resource}
+                    fields={shownFields}
+                    linkable={!showingDeleted}
                     record={record}
                     labels={labels}
                     index={index}
@@ -318,6 +343,16 @@ function ListPages({ resource, search }: { resource: AdminResource; search: URLS
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {keepsDeleted && (
+            <div role="group" aria-label="Records shown" className="inline-flex rounded-md border p-0.5">
+              <Button type="button" variant={showingDeleted ? "ghost" : "secondary"} size="sm" aria-pressed={!showingDeleted} onClick={() => showDeleted(false)}>
+                Live
+              </Button>
+              <Button type="button" variant={showingDeleted ? "secondary" : "ghost"} size="sm" aria-pressed={showingDeleted} onClick={() => showDeleted(true)}>
+                <Trash2 /> Deleted
+              </Button>
+            </div>
+          )}
           {cards && (
             <div role="group" aria-label="View mode" className="inline-flex rounded-md border p-0.5">
               <Button
@@ -342,7 +377,7 @@ function ListPages({ resource, search }: { resource: AdminResource; search: URLS
           )}
           <ActionButtons resource={resource} target="resource" onDone={() => page.reload()} />
           <ExportButton resource={resource} params={params} />
-          {can(resource, "create") && (
+          {can(resource, "create") && !showingDeleted && (
             <Button asChild>
               <Link to={{ screen: "create", resource: resource.name }}>
                 <Plus /> New
@@ -358,9 +393,9 @@ function ListPages({ resource, search }: { resource: AdminResource; search: URLS
       </div>
 
       {selectable && selected.size > 0 && (
-        <BulkActions resource={resource} ids={[...selected]} onClear={() => setSelected(new Set())} onDone={afterBulkDelete} />
+        <BulkActions resource={resource} ids={[...selected]} deleted={showingDeleted} onClear={() => setSelected(new Set())} onDone={afterBulk} />
       )}
-      {bulkFailed.length > 0 && <BulkFailures failed={bulkFailed} onDismiss={() => setBulkFailed([])} />}
+      {bulkFailed.length > 0 && <BulkFailures failed={bulkFailed} verb={bulkVerb} onDismiss={() => setBulkFailed([])} />}
       {reorderError != null && <ErrorState error={reorderError} onRetry={() => setReorderError(null)} />}
 
       {/* The inspector takes up to half the width, so a record's longer text (a Markdown field) has room to be edited. */}
@@ -408,7 +443,8 @@ function CardGrid({
   cards,
   items,
   loading,
-  hasQuery,
+  emptyText,
+  linkable,
   selectable,
   selected,
   onToggle,
@@ -425,7 +461,9 @@ function CardGrid({
   cards: AdminCardView
   items: JsonObject[]
   loading: boolean
-  hasQuery: boolean
+  emptyText: string
+  /** Whether a card's title opens its record; a deleted record has no page. */
+  linkable: boolean
   selectable: boolean
   selected: Set<string>
   onToggle: (id: string, on: boolean) => void
@@ -456,7 +494,7 @@ function CardGrid({
   if (items.length === 0) {
     return (
       <div className="flex h-24 items-center justify-center rounded-md border text-sm text-muted-foreground">
-        No records{hasQuery ? " match" : " yet"}.
+        {emptyText}
       </div>
     )
   }
@@ -536,7 +574,9 @@ function CardGrid({
             )}
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-2">
-                {detailLayout === "page" ? (
+                {!linkable ? (
+                  <span className="truncate font-medium">{title}</span>
+                ) : detailLayout === "page" ? (
                   <Link
                     to={{ screen: "detail", resource: resource.name, id }}
                     className="truncate font-medium underline decoration-muted-foreground/40 underline-offset-4 hover:decoration-foreground"
@@ -593,9 +633,11 @@ function CardGrid({
   )
 }
 
-/** A record's row; with [selected] set, it starts with a checkbox for bulk actions. */
+/** A record's row, with a cell for each of [fields]; with [selected] set, it starts with a checkbox for bulk actions. */
 function RecordRow({
   resource,
+  fields,
+  linkable,
   record,
   labels,
   index,
@@ -612,6 +654,9 @@ function RecordRow({
   onMove,
 }: {
   resource: AdminResource
+  fields: AdminField[]
+  /** Whether the id opens the record; a deleted record has no page. */
+  linkable: boolean
   record: JsonObject
   labels: Labels
   index: number
@@ -661,7 +706,9 @@ function RecordRow({
       )}
       <TableCell className="font-mono text-xs">
         <Clipped whole={shortId(id, resource.id?.format) === id ? undefined : id}>
-          {detailLayout === "page" ? (
+          {!linkable ? (
+            <span aria-label={id}>{shortId(id, resource.id?.format)}</span>
+          ) : detailLayout === "page" ? (
             <Link
               to={{ screen: "detail", resource: resource.name, id }}
               aria-label={id}
@@ -682,7 +729,7 @@ function RecordRow({
           )}
         </Clipped>
       </TableCell>
-      {resource.fields.map((field) => (
+      {fields.map((field) => (
         <TableCell key={field.name}>
           <Clipped className="max-w-64">
             <Cell field={field} record={record} labels={labels} />

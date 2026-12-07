@@ -5,7 +5,7 @@ Every module is its own artifact and its own Ktor plugin, published as `io.githu
 | Module | Status | What it is |
 |---|---|---|
 | `core:basekt-schema` | ✓ works | resources, fields, relations, validation and permissions as data (multiplatform, no Ktor) |
-| `server:basekt-server` | ✓ works | `install(BaseKt)`: the schema-driven REST API, permissions, hooks and lifecycle |
+| `server:basekt-server` | ✓ works | `install(BaseKt)`: the schema-driven REST API, permissions, hooks, deleted records to restore, and lifecycle |
 | `server:basekt-data` | ✓ works | the `DataSource` SPI: queries, writes, transactions, and optional capabilities such as `Counting` |
 | `server:basekt-data-memory` | ✓ works | in-memory adapter, for tests, samples and prototypes |
 | `server:basekt-data-exposed` | ✓ works | Exposed/JDBC adapter: Postgres, MySQL, H2. Keyset cursors, one-query `getMany`, savepoints |
@@ -17,7 +17,7 @@ Every module is its own artifact and its own Ktor plugin, published as `io.githu
 | `client:basekt-auth-client` | ✓ works | multiplatform client auth SPI (`jvm`/Android, `wasmJs`, `ios*`): `AuthClient`, `OAuthCapable`, `CompositeAuthClient`, `SessionManager`, RFC 7636 PKCE (`S256`), and loopback / browser `sessionStorage` / deep-link OAuth redirect flows |
 | `client:basekt-auth-client-supabase` | ✓ works | multiplatform Supabase GoTrue client over Ktor `HttpClient`: email/password sign-in and sign-up, refresh, password recovery, and OAuth 2.0 PKCE (`google`, `apple`, `discord`, `github`) |
 | `client:basekt-auth-client-firebase` | ✓ works | multiplatform Firebase Auth client over Ktor `HttpClient`: Identity Toolkit email/password sign-in, sign-up, password reset, and CORS-safe Secure Token refresh |
-| `admin:basekt-admin-api` | ✓ works | `install(BaseKtAdmin)`: a JSON admin API from the schema (per-caller schema, list and search, CRUD, bulk delete, CSV export) and its TypeScript types |
+| `admin:basekt-admin-api` | ✓ works | `install(BaseKtAdmin)`: a JSON admin API from the schema (per-caller schema, list and search, CRUD, bulk delete and restore, CSV export) and its TypeScript types |
 | `testing:basekt-testing` | ✓ works | the `DataSourceContract`, `BlobStoreContract` and `PaymentProviderContract` suites every adapter runs, plus test fixtures |
 | `admin:basekt-admin-ui` | ✓ works | `install(BaseKtAdminUi)`: a schema-driven admin panel (React, shadcn/ui and Tailwind, prebuilt into the jar) with a typed Kotlin theme |
 | `samples:sample-shop` | ✓ works | a small shop backend: Exposed on H2, JWT and bearer auth, a pricing hook, the admin API, the admin panel, and an OpenAPI document with a TypeScript client checked in CI |

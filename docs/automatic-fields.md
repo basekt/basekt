@@ -12,6 +12,9 @@ resource("requests") {
 }
 ```
 
+`softDelete()` adds one more, the time a record was deleted, for a resource that
+[keeps its deleted records](deleted-records.md).
+
 They're filled in the write's transaction before the before-hooks, so [hooks](hooks.md) see them. A client that sends
 one gets `read_only`, and a `null` is ignored.
 

@@ -1,5 +1,6 @@
 package io.github.basekt.openapi
 
+import io.github.basekt.schema.schema
 import io.github.basekt.server.BaseKtConfig
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -358,6 +359,33 @@ class BaseKtOpenApiTest {
         val json = Json.encodeToString(OpenApiOptions.serializer(), options)
         assertEquals(options, Json.decodeFromString(OpenApiOptions.serializer(), json))
         assertTrue("\"apiKey\"" in json, json)
+    }
+
+    @Test
+    fun `a resource that keeps deleted records describes its restore and its deleted and permanent parameters`() = testApplication {
+        // A made-up recipe box that keeps the recipes cooks throw away, beside tags it doesn't keep.
+        val recipes = schema {
+            resource("recipes") {
+                string("title") { required() }
+                softDelete()
+                permissions { read(everyone); write("cook") }
+            }
+            resource("tags") {
+                string("name")
+                permissions { read(everyone); write("cook") }
+            }
+        }
+        openApi(recipes)
+        assertEquals(emptyList(), OpenApiValidation.documentProblems(client.get("/openapi.json").bodyAsText()))
+        val paths = client.document().at("paths")
+        fun parameters(vararg at: String) = paths.at(*at, "parameters").jsonArray.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.content }
+        assertEquals("recipes.restore", paths.at("/api/recipes/{id}/restore", "post", "operationId").jsonPrimitive.content)
+        assertTrue("deleted" in parameters("/api/recipes", "get"))
+        assertEquals(listOf("deleted"), parameters("/api/recipes/{id}", "get"))
+        assertEquals(listOf("permanent"), parameters("/api/recipes/{id}", "delete"))
+        assertFalse(paths.has("/api/tags/{id}/restore"))
+        assertFalse("deleted" in parameters("/api/tags", "get"))
+        assertFalse(paths.has("/api/tags/{id}", "delete", "parameters"))
     }
 }
 

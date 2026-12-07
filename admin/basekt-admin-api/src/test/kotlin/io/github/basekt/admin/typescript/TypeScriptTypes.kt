@@ -7,6 +7,8 @@ import io.github.basekt.admin.AdminPage
 import io.github.basekt.admin.AdminSchema
 import io.github.basekt.admin.BulkDeleteRequest
 import io.github.basekt.admin.BulkDeleteResult
+import io.github.basekt.admin.BulkRestoreRequest
+import io.github.basekt.admin.BulkRestoreResult
 import io.github.basekt.server.ApiError
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.descriptors.PolymorphicKind
@@ -28,6 +30,8 @@ private val roots = listOf(
     AdminLabels.serializer().descriptor,
     BulkDeleteRequest.serializer().descriptor,
     BulkDeleteResult.serializer().descriptor,
+    BulkRestoreRequest.serializer().descriptor,
+    BulkRestoreResult.serializer().descriptor,
     ApiError.serializer().descriptor,
 )
 

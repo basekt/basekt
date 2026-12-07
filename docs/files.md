@@ -32,5 +32,7 @@ on a [typed model](schema.md#typed-models). Its value is the file's key. A write
 in that bucket.
 
 When a record stops pointing to a file and no other record points to it, the file is deleted after the write commits.
+A record that is [deleted and kept](deleted-records.md) still points to its files, so they go only when it is deleted
+for good.
 Uploads that no record ever points to are swept after a day. The admin panel uploads, previews and replaces files in
 these fields.

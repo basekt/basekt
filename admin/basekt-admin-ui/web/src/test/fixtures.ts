@@ -23,6 +23,7 @@ export const books: AdminResource = {
   actions: [],
   reports: [],
   readOnly: false,
+  deletedField: null,
   filters: null,
   view: null,
 }
@@ -40,6 +41,7 @@ export const authors: AdminResource = {
   actions: [],
   reports: [],
   readOnly: false,
+  deletedField: null,
   filters: null,
   view: null,
 }
@@ -68,6 +70,7 @@ export const tickets: AdminResource = {
     { name: "totalViews", chart: "number", groupBy: null, function: "sum", field: "views", measure: "sum_views", order: "valueDesc", limit: 12, bucket: null, timeZone: null, filters: [], range: null, compare: null },
   ],
   readOnly: false,
+  deletedField: null,
   filters: null,
   view: null,
 }
@@ -91,6 +94,7 @@ export const callers: AdminResource = {
   actions: [{ name: "pickUp", target: "record", input: [], confirm: null, stateField: null, from: null }],
   reports: [],
   readOnly: true,
+  deletedField: null,
   filters: [
     { field: "name", operators: ["contains"] },
     { field: "line", operators: ["eq", "in"] },
@@ -116,6 +120,7 @@ export const posters: AdminResource = {
   actions: [],
   reports: [],
   readOnly: false,
+  deletedField: null,
   filters: null,
   view: {
     cards: { media: "imageUrl", title: "title", subtitle: "artist", badge: "era" },
@@ -145,6 +150,7 @@ export const chapters: AdminResource = {
   actions: [],
   reports: [],
   readOnly: false,
+  deletedField: null,
   filters: null,
   view: {
     cards: null,

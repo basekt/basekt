@@ -30,7 +30,7 @@ install(BaseKtStorefront) { siteName = "Crumb"; currency = "$" }
 
 ## What is public
 
-Only the fields the block names, and only for records that meet `listWhen`. Roles don't apply: the block is the whole
+Only the fields the block names, and only for records that meet `listWhen` and aren't [deleted](deleted-records.md). Roles don't apply: the block is the whole
 of what is public, so a visitor needs no sign-in. Resources without a block aren't served at all.
 
 The block is checked when the app starts. A title that isn't a field, a hidden field, a price that isn't a number, a

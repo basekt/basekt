@@ -92,6 +92,7 @@ internal class Shop(
         val shop = resource.storefront!!
         val conditions = mutableListOf<Filter>()
         conditions += shop.listWhen.map { Filter.Compare(it.field, Comparison.EQ, resource.parse(it.field, it.equals)) }
+        live(resource)?.let { conditions += it }
         for ((field, text) in request.filters) {
             if (field !in shop.filters) throw ShopException(400, "'$field' is not a filter of '${resource.name}'.")
             conditions += Filter.Compare(field, Comparison.EQ, resource.parse(field, text))
@@ -120,7 +121,7 @@ internal class Shop(
     suspend fun detail(resource: Resource, slug: String): ShopDetail? {
         val shop = resource.storefront!!
         val conditions = shop.listWhen.map { Filter.Compare(it.field, Comparison.EQ, resource.parse(it.field, it.equals)) } +
-            Filter.Compare(shop.slug, Comparison.EQ, Value.Text(slug))
+            Filter.Compare(shop.slug, Comparison.EQ, Value.Text(slug)) + listOfNotNull(live(resource))
         val found = data.list(resource, Query(filter = Filter.And(conditions), limit = 1)).items.firstOrNull() ?: return null
         return ShopDetail(item(resource, shop, found), variants(resource, shop, found))
     }
@@ -137,7 +138,7 @@ internal class Shop(
                 FieldType.REFERENCE -> {
                     val target = schema.resource(field.target ?: continue) ?: continue
                     val label = target.fields.firstOrNull { it.type == FieldType.STRING && !it.hidden }?.name
-                    val records = data.list(target, Query(sort = listOfNotNull(label?.let { Sort(it) }), limit = 200)).items
+                    val records = data.list(target, Query(filter = live(target), sort = listOfNotNull(label?.let { Sort(it) }), limit = 200)).items
                     options[name] = records.mapNotNull { record ->
                         val id = (record[Resource.ID] as? Value.Text)?.value ?: return@mapNotNull null
                         id to ((label?.let { record[it] } as? Value.Text)?.value ?: id)
@@ -149,6 +150,9 @@ internal class Shop(
         return options
     }
 
+    /** Keeps a resource's deleted records out of the shop, if it keeps them. */
+    private fun live(resource: Resource): Filter? = resource.deletedField?.let { Filter.IsNull(it.name, true) }
+
     private suspend fun variants(resource: Resource, shop: Storefront, record: Record): List<StorefrontVariant> {
         val variants = shop.variants ?: return emptyList()
         val relation = resource.relation(variants.relation) as io.github.basekt.schema.Relation.HasMany
@@ -156,7 +160,7 @@ internal class Shop(
         val id = (record[Resource.ID] as? Value.Text)?.value ?: return emptyList()
         val rows = data.list(
             target,
-            Query(filter = Filter.Compare(relation.foreignField, Comparison.EQ, Value.Text(id)), sort = listOf(Sort(variants.by)), limit = 200),
+            Query(filter = Filter.And(listOfNotNull(Filter.Compare(relation.foreignField, Comparison.EQ, Value.Text(id)), live(target))), sort = listOf(Sort(variants.by)), limit = 200),
         ).items
         val sellable = availability.available(target, rows)
         return rows.mapNotNull { row ->

@@ -157,10 +157,14 @@ private class OpenApiWriter(private val schema: Schema, private val options: Ope
         val permissions = resource.permissions
         schemas[name] = recordSchema(resource)
         val read = permissions.read
+        // A resource that keeps deleted records shows them to callers who may delete its records.
+        val keeps = resource.deletedField != null && permissions.delete.gate() != Gate.CLOSED
         if (read.gate() != Gate.CLOSED) {
             schemas["$name.page"] = pageSchema(name)
-            put(path, "get", operation(resource, "list", "List $name", listOf(read), Operation.READ, queryParameters(resource, paging = true), null, mapOf("200" to response("A page of records.", ref("$name.page"))), setOf(400)))
-            put("$path/{id}", "get", operation(resource, "get", "Get a record of $name", listOf(read), Operation.READ, emptyList(), null, mapOf("200" to response("The record.", ref(name))), setOf(404)))
+            val listDeleted = listOfNotNull(deletedParameter("Lists `only` the deleted records, or `include`s them, for callers who may delete them.").takeIf { keeps })
+            val getDeleted = listOfNotNull(deletedParameter("`include` finds a deleted record too, for callers who may delete it.").takeIf { keeps })
+            put(path, "get", operation(resource, "list", "List $name", listOf(read), Operation.READ, queryParameters(resource, paging = true) + listDeleted, null, mapOf("200" to response("A page of records.", ref("$name.page"))), setOf(400)))
+            put("$path/{id}", "get", operation(resource, "get", "Get a record of $name", listOf(read), Operation.READ, getDeleted, null, mapOf("200" to response("The record.", ref(name))), setOfNotNull(400.takeIf { keeps }, 404)))
             // A provided resource's records come from the application's code, which doesn't aggregate.
             if (!resource.provided) put(
                 "$base/aggregate/$name", "get",
@@ -185,8 +189,29 @@ private class OpenApiWriter(private val schema: Schema, private val options: Ope
                 operation(resource, "update", "Patch a record of $name", listOf(permissions.update), Operation.UPDATE, emptyList(), body(ref("$name.patch"), required = true), mapOf("200" to response("The record as it is now.", ref(name))), setOf(400, 404, 409, 422)),
             )
         }
-        if (permissions.delete.gate() != Gate.CLOSED) {
+        if (permissions.delete.gate() != Gate.CLOSED && !keeps) {
             put("$path/{id}", "delete", operation(resource, "delete", "Delete a record of $name", listOf(permissions.delete), Operation.DELETE, emptyList(), null, mapOf("204" to response("Deleted.")), setOf(404, 409, 422)))
+        }
+        if (keeps) {
+            val permanent = obj(
+                "name" to str("permanent"), "in" to str("query"),
+                "description" to str("`true` removes the record for good, deleted or not, instead of keeping it as deleted."),
+                "schema" to obj("type" to str("boolean"), "default" to JsonPrimitive(false)),
+            )
+            put(
+                "$path/{id}", "delete",
+                operation(
+                    resource, "delete", "Delete a record of $name", listOf(permissions.delete), Operation.DELETE, listOf(permanent), null, mapOf("204" to response("Deleted.")), setOf(400, 404, 409, 422),
+                    listOf("The record is kept as deleted, with the records a cascade reaches, until it is restored or deleted for good."),
+                ),
+            )
+            put(
+                "$path/{id}/restore", "post",
+                operation(
+                    resource, "restore", "Restore a deleted record of $name", listOf(permissions.delete), Operation.DELETE, emptyList(), null, mapOf("200" to response("The restored record.", ref(name))), setOf(404, 409),
+                    listOf("Brings back the records its delete cascaded to as well. Refused while it points to a record that is still deleted."),
+                ),
+            )
         }
         for (relation in resource.relations) {
             val target = schema.resource(relation.target) ?: continue
@@ -226,6 +251,12 @@ private class OpenApiWriter(private val schema: Schema, private val options: Ope
             )
         }
     }
+
+    /** The `deleted` query parameter of a resource that keeps deleted records, explained by [description]. */
+    private fun deletedParameter(description: String): JsonObject = obj(
+        "name" to str("deleted"), "in" to str("query"), "description" to str(description),
+        "schema" to obj("type" to str("string"), "enum" to strings(listOf("exclude", "only", "include")), "default" to str("exclude")),
+    )
 
     private fun put(path: String, method: String, operation: JsonObject) {
         val item = paths.getOrPut(path) { linkedMapOf() }
@@ -454,6 +485,7 @@ private class OpenApiWriter(private val schema: Schema, private val options: Ope
             )
             is Auto.Inherited -> add("Copied by the server from the '${auto.field}' of the record '${auto.via}' points to.")
             is Auto.Sequence -> add("Numbered by the server.")
+            Auto.DeletedAt -> add("When the record was deleted, set by the server: unset while it is live.")
         }
     }.joinToString(" ")
 

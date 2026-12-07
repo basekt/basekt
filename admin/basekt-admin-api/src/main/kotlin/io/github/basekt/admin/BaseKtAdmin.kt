@@ -51,11 +51,13 @@ public class BaseKtAdminConfig internal constructor(config: ApplicationConfig) {
  * | Route | What it does |
  * |---|---|
  * | `GET /schema` | the [AdminSchema] for the caller: the resources and operations their roles allow |
- * | `GET /resources/{name}/records` | a page ([AdminPage]): `field[op]=` filters, `sort`, `search`, `limit`, `cursor` |
+ * | `GET /resources/{name}/records` | a page ([AdminPage]): `field[op]=` filters, `sort`, `search`, `limit`, `cursor`, and `deleted=only` for the deleted records a resource keeps |
  * | `GET /resources/{name}/labels?id=…` | the labels of the named records ([AdminLabels]) |
  * | `POST /resources/{name}/records` | creates a record |
- * | `GET`, `PATCH`, `DELETE /resources/{name}/records/{id}` | reads, patches or deletes one record |
+ * | `GET`, `PATCH`, `DELETE /resources/{name}/records/{id}` | reads, patches or deletes one record (`permanent=true` deletes a kept one for good) |
+ * | `POST /resources/{name}/records/{id}/restore` | brings back a deleted record, on a resource that keeps them |
  * | `POST /resources/{name}/bulk-delete` | deletes several records ([BulkDeleteRequest] → [BulkDeleteResult]) |
+ * | `POST /resources/{name}/bulk-restore` | brings back several deleted records ([BulkRestoreRequest] → [BulkRestoreResult]) |
  * | `GET /resources/{name}/export.csv` | the matching records as CSV, with the list's filters, sort and search |
  *
  * Every operation goes through BaseKt's `ResourceService`, so permissions, validation and hooks are the same as on

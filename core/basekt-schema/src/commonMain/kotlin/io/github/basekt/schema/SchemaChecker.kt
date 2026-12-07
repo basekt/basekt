@@ -54,6 +54,7 @@ internal object SchemaChecker {
             for (relation in resource.relations) checkRelation(schema, resource, relation, "$at.relations.${relation.name}", ::problem)
             val versions = resource.fields.filter { it.auto == Auto.Version }
             if (versions.size > 1) problem("$at.fields", "A resource has at most one version field, not ${versions.joinToString { it.name }}.")
+            checkSoftDelete(schema, resource, at, ::problem)
             duplicates(resource.actions.map { it.name }).forEach { problem("$at.actions.$it", "Action '$it' is declared twice.") }
             for (action in resource.actions) checkAction(schema, action, "$at.actions.${action.name}", ::problem)
             checkWorkflow(schema, resource, "$at.workflow", ::problem)
@@ -175,6 +176,10 @@ internal object SchemaChecker {
             Auto.CreatedBy, Auto.UpdatedBy -> if (field.type != FieldType.STRING && field.type != FieldType.REFERENCE) {
                 problem(at, "A caller id needs a string or reference field.")
             }
+            Auto.DeletedAt -> {
+                if (field.type != FieldType.INSTANT) problem(at, "A deletion time needs an instant field.")
+                if (field.required) problem(at, "A deletion time can't be required: a live record has none.")
+            }
             // Checked against the resource and schema, with the other cross-field rules.
             is Auto.Inherited -> Unit
             is Auto.Sequence -> {
@@ -272,6 +277,30 @@ internal object SchemaChecker {
     }
 
     /** Refuses what a resource whose records come from the application's code could never serve: anything written. */
+    /**
+     * A resource keeps deleted records through one deletion time. Its `deleted` query parameter takes the name, and a
+     * delete that cascades must be able to keep the records it reaches too, so a restore can bring them back.
+     */
+    private fun checkSoftDelete(schema: Schema, resource: Resource, at: String, problem: (String, String) -> Unit) {
+        val times = resource.fields.filter { it.auto == Auto.DeletedAt }
+        if (times.size > 1) problem("$at.fields", "A resource has at most one deletion time, not ${times.joinToString { it.name }}.")
+        if (times.isEmpty()) return
+        val parameter = Resource.DELETED_PARAMETER
+        if (resource.field(parameter) != null) {
+            problem("$at.fields.$parameter", "A resource that keeps deleted records takes '$parameter' as a query parameter, so no field can have that name.")
+        }
+        for (child in schema.resources) {
+            for (relation in child.relations.filterIsInstance<Relation.BelongsTo>()) {
+                if (relation.target != resource.name || relation.onDelete != OnDelete.CASCADE || child.deletedField != null) continue
+                problem(
+                    "resources.${child.name}.relations.${relation.name}",
+                    "'${resource.name}' keeps deleted records, so deleting one can't cascade to '${child.name}', which doesn't: " +
+                        "give '${child.name}' softDelete() too, or another onDelete.",
+                )
+            }
+        }
+    }
+
     private fun checkProvided(resource: Resource, at: String, problem: (String, String) -> Unit) {
         val permissions = resource.permissions
         for (operation in listOf(Operation.CREATE, Operation.UPDATE, Operation.DELETE)) {

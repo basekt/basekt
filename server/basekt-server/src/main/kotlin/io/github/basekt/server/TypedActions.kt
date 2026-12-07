@@ -50,16 +50,22 @@ public suspend fun <T> ActionContext.update(model: Model<T>, id: String, value: 
     return model.fromRecord(update(model.resource, id, changes))
 }
 
-/** Deletes the record of [model] with [id] through this action's service pipeline, including its cascades. */
-public suspend fun ActionContext.delete(model: Model<*>, id: String) {
-    delete(model.resource, id)
+/**
+ * Deletes the record of [model] with [id] through this action's service pipeline, including its cascades: kept as
+ * deleted if the model keeps deleted records, unless [permanent].
+ */
+public suspend fun ActionContext.delete(model: Model<*>, id: String, permanent: Boolean = false) {
+    delete(model.resource, id, permanent)
 }
 
 /** Deletes every record of [model] matching [where] through this action's service pipeline and returns the count. */
-public suspend fun <T> ActionContext.deleteWhere(model: Model<T>, where: FilterScope<T>.() -> Filter): Int {
+public suspend fun <T> ActionContext.deleteWhere(model: Model<T>, permanent: Boolean = false, where: FilterScope<T>.() -> Filter): Int {
     val filter = checkNotNull(Repository(model, data).query { where(where) }.filter)
-    return deleteWhere(model.resource, filter)
+    return deleteWhere(model.resource, filter, permanent)
 }
+
+/** Brings back the deleted record of [model] with [id] through this action's service pipeline, and returns it. */
+public suspend fun <T> ActionContext.restore(model: Model<T>, id: String): T = model.fromRecord(restore(model.resource, id))
 
 /** Returns a [Repository] of [model]'s records in this action's transaction. */
 public fun <T> ActionContext.repository(model: Model<T>): Repository<T> = Repository(model, data)

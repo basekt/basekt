@@ -30,7 +30,7 @@ The schema serves:
 | `GET /api/schema` | the schema as JSON. The same model can be written as JSON and read with `Schema.fromJson`. |
 | `GET /api/{resource}` | a page of records: `items`, `nextCursor` and `hasNext`. Takes `field=value` and `field[op]=value` filters (`op` is eq, ne, gt, gte, lt, lte, in, contains or null, and [has](#lists-and-embedded-items) for a list), plus `sort=-price,name`, `limit` and `cursor`. |
 | `POST /api/{resource}` | creates a record |
-| `GET`, `PATCH`, `DELETE /api/{resource}/{id}` | reads, patches or deletes one record. A delete follows the [delete rules](#deleting-records) of the records that belong to it |
+| `GET`, `PATCH`, `DELETE /api/{resource}/{id}` | reads, patches or deletes one record. A delete follows the [delete rules](#deleting-records) of the records that belong to it, and a resource can [keep its deleted records](deleted-records.md) to restore them |
 | `GET /api/{resource}/{id}/{relation}` | the record a `belongsTo` points to, or a page of a `hasMany` |
 
 Errors are typed JSON: `{"error": "validation_failed", "message": ..., "fields": [{"field", "code", "message"}], "requestId": ...}`.
@@ -182,6 +182,9 @@ from any hook, or any failure, rolls the whole delete back. The caller's permiss
 the rest: cascades don't check their permissions or scopes, since the schema declared them.
 
 Only `belongsTo` relations take part. A plain `reference` field without one is left as it is when its target goes.
+
+A resource with `softDelete()` keeps what is deleted, so it can be restored: see [Deleted records](deleted-records.md)
+for how these rules apply then.
 
 ### Erasing what a principal owns
 

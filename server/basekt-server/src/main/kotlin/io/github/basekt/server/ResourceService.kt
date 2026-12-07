@@ -61,6 +61,12 @@ import kotlin.time.Instant
  * A [Resource.provided] resource's records come from its [RecordProvider] instead of the data source, with the same
  * permissions, scopes and actions. Every write to one is refused with [ErrorCode.READ_ONLY], and a provider that fails
  * answers [ErrorCode.UNAVAILABLE].
+ *
+ * A resource with a [Resource.deletedField] keeps what is deleted: [delete] sets the record's deletion time instead of
+ * removing it, and reads, reports, references and updates then treat it as gone. Callers who may delete its records
+ * also see the deleted ones ([DeletedRecords]), [restore] them, or delete them for good. Extensions and after-commit
+ * hooks learn of a delete and a restore as an update of the deletion time, since the record is still stored; the
+ * delete hooks run once, when the record leaves the live ones.
  */
 public class ResourceService(
     /** The schema whose resources are served. */
@@ -155,15 +161,34 @@ public class ResourceService(
             .groupBy({ it.first }, { it.second })
             .mapValues { (_, sets) -> sets.reduce { all, values -> all intersect values } }
 
-    /** Lists records of [resource] that match [query], if [caller] may read them. */
-    public suspend fun list(resource: Resource, caller: Identity?, query: Query): Page {
-        authorize(resource, Operation.READ, caller)
-        provider(resource)?.let { return providedList(resource, it, caller, query) }
-        return queried { dataSource.list(resource, query.narrowed(scopeFilter(resource, Operation.READ, caller))) }
+    /**
+     * Returns the condition that keeps the records [deleted] asks for, on a resource that keeps deleted records, or
+     * `null` when every record matches. A transport that queries the [dataSource] itself ANDs it in, like
+     * [scopeFilter].
+     */
+    public fun deletedFilter(resource: Resource, deleted: DeletedRecords = DeletedRecords.EXCLUDE): Filter? {
+        val field = resource.deletedField ?: return null
+        return when (deleted) {
+            DeletedRecords.EXCLUDE -> Filter.IsNull(field.name, true)
+            DeletedRecords.ONLY -> Filter.IsNull(field.name, false)
+            DeletedRecords.INCLUDE -> null
+        }
     }
 
     /**
-     * Computes [query]'s grouped totals over the records of [resource] that [caller] may read: their read scope
+     * Lists records of [resource] that match [query], if [caller] may read them. Deleted records are left out unless
+     * [deleted] asks for them, which takes the permission to delete.
+     */
+    public suspend fun list(resource: Resource, caller: Identity?, query: Query, deleted: DeletedRecords = DeletedRecords.EXCLUDE): Page {
+        authorize(resource, Operation.READ, caller)
+        authorizeDeleted(resource, caller, deleted)
+        provider(resource)?.let { return providedList(resource, it, caller, query) }
+        val narrowed = query.narrowed(scopeFilter(resource, Operation.READ, caller)).narrowed(deletedFilter(resource, deleted))
+        return queried { dataSource.list(resource, narrowed) }
+    }
+
+    /**
+     * Computes [query]'s grouped totals over the live records of [resource] that [caller] may read: their read scope
      * narrows the records first. Throws [ErrorCode.NOT_IMPLEMENTED] if the data source can't aggregate.
      */
     public suspend fun aggregate(resource: Resource, caller: Identity?, query: AggregateQuery): AggregatePage {
@@ -171,15 +196,19 @@ public class ResourceService(
         if (resource.provided) throw ApiException(ErrorCode.NOT_IMPLEMENTED, "'${resource.name}' is provided by the application's code, which can't compute aggregates.")
         val source = dataSource as? Aggregating
             ?: throw ApiException(ErrorCode.NOT_IMPLEMENTED, "This data source can't compute aggregates.")
-        val scope = scopeFilter(resource, Operation.READ, caller)
-        val narrowed = if (scope == null) query else query.copy(filter = query.filter?.let { Filter.And(listOf(it, scope)) } ?: scope)
+        val conditions = listOfNotNull(query.filter, scopeFilter(resource, Operation.READ, caller), deletedFilter(resource))
+        val narrowed = query.copy(filter = if (conditions.size > 1) Filter.And(conditions) else conditions.firstOrNull())
         return queried { source.aggregate(resource, narrowed) }
     }
 
-    /** Returns the record of [resource] with [id], if [caller] may read it. */
-    public suspend fun get(resource: Resource, caller: Identity?, id: String): Record {
+    /**
+     * Returns the record of [resource] with [id], if [caller] may read it. A deleted record is not found unless
+     * [deleted] asks for it, which takes the permission to delete.
+     */
+    public suspend fun get(resource: Resource, caller: Identity?, id: String, deleted: DeletedRecords = DeletedRecords.EXCLUDE): Record {
         authorize(resource, Operation.READ, caller)
-        return readable(dataSource, resource, caller, id)
+        authorizeDeleted(resource, caller, deleted)
+        return readable(dataSource, resource, caller, id, deleted)
     }
 
     /** Validates [body] and creates a record of [resource] from it, if [caller] may. */
@@ -213,15 +242,40 @@ public class ResourceService(
      * Deletes the record of [resource] with [id], if [caller] may, with what its [Relation.BelongsTo] referrers'
      * [OnDelete] rules say: refused while a restricting one points to it, and otherwise cascaded or cleared in the same
      * transaction. The caller's permission on this record covers those other writes.
+     *
+     * On a resource that keeps deleted records, the record gets its deletion time instead, and so do the records a
+     * cascade reaches; only live records hold it back, and references set to null on delete are kept, so a [restore]
+     * brings everything back as it was. [permanent] removes it for good instead, deleted or not, with every rule
+     * applied to live and deleted referrers alike.
      */
-    public suspend fun delete(resource: Resource, caller: Identity?, id: String) {
+    public suspend fun delete(resource: Resource, caller: Identity?, id: String, permanent: Boolean = false) {
         refuseWrite(resource)
         authorize(resource, Operation.DELETE, caller)
         val origin = Origin.of(caller)
         val changes = dataSource.transaction { tx ->
-            deleteIn(tx, resource, origin, id) { writable(tx, resource, Operation.DELETE, caller, id) }
+            if (resource.deletedField != null && !permanent) {
+                softDeleteIn(tx, resource, origin, id) { writable(tx, resource, Operation.DELETE, caller, id) }
+            } else {
+                deleteIn(tx, resource, origin, id) { writable(tx, resource, Operation.DELETE, caller, id, DeletedRecords.INCLUDE) }
+            }
         }
         changes.forEach { committed(it, origin) }
+    }
+
+    /**
+     * Brings back the deleted record of [resource] with [id], if [caller] may delete it, with the records its delete
+     * cascaded to. Refused while it points to a record that is still deleted. Returns the record.
+     */
+    public suspend fun restore(resource: Resource, caller: Identity?, id: String): Record {
+        refuseWrite(resource)
+        authorize(resource, Operation.DELETE, caller)
+        if (resource.deletedField == null) throw keepsNoDeleted(resource)
+        val origin = Origin.of(caller)
+        val changes = dataSource.transaction { tx ->
+            restoreIn(tx, resource, origin, id) { writable(tx, resource, Operation.DELETE, caller, id, DeletedRecords.INCLUDE) }
+        }
+        changes.forEach { committed(it, origin) }
+        return (changes.first() as Change.Updated).after
     }
 
     /**
@@ -290,11 +344,30 @@ public class ResourceService(
         return updateIn(tx, resource, origin, id, changes) { tx.get(resource, id) ?: throw notFound(resource, id) }
     }
 
-    /** Deletes in [tx] for trusted code, with the delete's cascades. Returns every change it made. */
-    internal suspend fun trustedDelete(tx: DataSource, resource: Resource, origin: Origin, id: String): List<Change> {
+    /**
+     * Deletes in [tx] for trusted code, with the delete's cascades: keeps the record if its resource keeps deleted
+     * records, unless [permanent]. Returns every change it made.
+     */
+    internal suspend fun trustedDelete(tx: DataSource, resource: Resource, origin: Origin, id: String, permanent: Boolean = false): List<Change> {
         refuseWrite(resource)
+        if (resource.deletedField != null && !permanent) {
+            return softDeleteIn(tx, resource, origin, id) {
+                tx.get(resource, id)?.takeUnless { isDeleted(resource, it) } ?: throw notFound(resource, id)
+            }
+        }
         return deleteIn(tx, resource, origin, id) { tx.get(resource, id) ?: throw notFound(resource, id) }
     }
+
+    /** Restores in [tx] for trusted code, with what the delete cascaded to. Returns every change it made. */
+    internal suspend fun trustedRestore(tx: DataSource, resource: Resource, origin: Origin, id: String): List<Change> {
+        refuseWrite(resource)
+        if (resource.deletedField == null) throw keepsNoDeleted(resource)
+        return restoreIn(tx, resource, origin, id) { tx.get(resource, id) ?: throw notFound(resource, id) }
+    }
+
+    /** Whether [record] of [resource] is deleted but kept. */
+    internal fun isDeleted(resource: Resource, record: Record): Boolean =
+        resource.deletedField?.let { record[it.name] != null } ?: false
 
     /** Returns the ids of every record of [resource] that matches [filter] in [source], page by page. */
     internal suspend fun idsWhere(source: DataSource, resource: Resource, filter: Filter?): List<String> {
@@ -389,6 +462,10 @@ public class ResourceService(
      * [OnDelete] rules call for. First every record the delete reaches is found and every restriction checked, then
      * the referrers to clear are updated, then each record is deleted with its hooks, the first one first. Returns
      * every change, in that order.
+     *
+     * The record is removed for good, and so are deleted records the delete reaches: deleted referrers hold it back
+     * and are cleared like live ones. The delete hooks of a record that was already deleted ran when it was, so they
+     * don't run again.
      */
     private suspend fun deleteIn(tx: DataSource, resource: Resource, origin: Origin, id: String, load: suspend () -> Record): List<Change> {
         val doomed = linkedMapOf((resource.name to id) to (resource to load()))
@@ -398,9 +475,13 @@ public class ResourceService(
         while (queue.isNotEmpty()) {
             val (parent, parentId) = queue.removeFirst()
             for ((child, relation) in referrers[parent.name].orEmpty()) {
-                val ids = idsWhere(tx, child, Filter.Compare(relation.field, Comparison.EQ, Value.Text(parentId)))
+                val link = Filter.Compare(relation.field, Comparison.EQ, Value.Text(parentId))
+                val ids = idsWhere(tx, child, link)
                 when (relation.onDelete) {
-                    OnDelete.RESTRICT -> restricted += Restriction("${parent.name}/$parentId", child, relation, ids)
+                    OnDelete.RESTRICT -> {
+                        val deleted = deletedFilter(child, DeletedRecords.ONLY)?.let { idsWhere(tx, child, Filter.And(listOf(link, it))).toSet() }
+                        restricted += Restriction("${parent.name}/$parentId", child, relation, ids, deleted.orEmpty())
+                    }
                     OnDelete.SET_NULL -> for (childId in ids) {
                         clears.getOrPut(child.name to childId) { child to mutableSetOf() }.second += relation.field
                     }
@@ -412,17 +493,7 @@ public class ResourceService(
                 }
             }
         }
-        // A record that the same delete removes doesn't hold it back.
-        for (restriction in restricted) {
-            val blocking = restriction.ids.filter { (restriction.child.name to it) !in doomed }
-            if (blocking.isEmpty()) continue
-            val one = blocking.size == 1
-            throw ApiException(
-                ErrorCode.CONFLICT,
-                "'${restriction.parent}' can't be deleted while ${blocking.size} '${restriction.child.name}' record${if (one) "" else "s"} " +
-                    "point${if (one) "s" else ""} to it through '${restriction.relation.name}', such as '${blocking.first()}'.",
-            )
-        }
+        checkRestrictions(restricted, doomed.keys)
         val changes = mutableListOf<Change>()
         for ((key, cleared) in clears) {
             if (key in doomed) continue
@@ -434,18 +505,146 @@ public class ResourceService(
         }
         for ((key, doomedRecord) in doomed) {
             val (target, current) = doomedRecord
+            val live = !isDeleted(target, current)
             val context = HookContext(target, origin.caller, tx)
-            for (hook in hooks.beforeDelete[target.name].orEmpty()) context.hook(Deletion(key.second, current)).accepted()
+            if (live) for (hook in hooks.beforeDelete[target.name].orEmpty()) context.hook(Deletion(key.second, current)).accepted()
             if (!tx.delete(target, key.second)) throw notFound(target, key.second)
-            for (hook in hooks.afterDelete[target.name].orEmpty()) context.hook(current)
+            if (live) for (hook in hooks.afterDelete[target.name].orEmpty()) context.hook(current)
             written(Change.Deleted(target, current), origin, tx)
             changes += Change.Deleted(target, current)
         }
         return changes
     }
 
-    /** The records of [child] whose [relation] points to [parent], which hold its delete back. */
-    private class Restriction(val parent: String, val child: Resource, val relation: Relation.BelongsTo, val ids: List<String>)
+    /**
+     * The steps of a delete in [tx] that keeps the record [load] finds, on a resource that keeps deleted records: it
+     * and every live record a cascade reaches get the same deletion time, with their delete hooks, the first one
+     * first. Only live referrers hold it back, and references set to null on delete are left as they are, so a
+     * restore brings everything back. Returns every change, in that order.
+     */
+    private suspend fun softDeleteIn(tx: DataSource, resource: Resource, origin: Origin, id: String, load: suspend () -> Record): List<Change> {
+        val now = now()
+        val doomed = linkedMapOf((resource.name to id) to (resource to load()))
+        val restricted = mutableListOf<Restriction>()
+        val queue = ArrayDeque(listOf(resource to id))
+        while (queue.isNotEmpty()) {
+            val (parent, parentId) = queue.removeFirst()
+            for ((child, relation) in referrers[parent.name].orEmpty()) {
+                if (relation.onDelete == OnDelete.SET_NULL) continue
+                val link = Filter.Compare(relation.field, Comparison.EQ, Value.Text(parentId))
+                val ids = idsWhere(tx, child, listOfNotNull(link, deletedFilter(child)).let { if (it.size > 1) Filter.And(it) else it.single() })
+                when (relation.onDelete) {
+                    OnDelete.RESTRICT -> restricted += Restriction("${parent.name}/$parentId", child, relation, ids)
+                    // The schema makes every resource a kept record cascades to keep its deleted records too.
+                    OnDelete.CASCADE -> for (childId in ids) {
+                        if ((child.name to childId) in doomed) continue
+                        doomed[child.name to childId] = child to (tx.get(child, childId) ?: continue)
+                        queue += child to childId
+                    }
+                    OnDelete.SET_NULL -> Unit
+                }
+            }
+        }
+        checkRestrictions(restricted, doomed.keys)
+        val changes = mutableListOf<Change>()
+        for ((key, doomedRecord) in doomed) {
+            val (target, current) = doomedRecord
+            val context = HookContext(target, origin.caller, tx)
+            for (hook in hooks.beforeDelete[target.name].orEmpty()) context.hook(Deletion(key.second, current)).accepted()
+            val after = tx.update(target, key.second, mapOf(target.deletedField!!.name to now)) ?: throw notFound(target, key.second)
+            for (hook in hooks.afterDelete[target.name].orEmpty()) context.hook(current)
+            written(Change.Updated(target, current, after), origin, tx)
+            changes += Change.Updated(target, current, after)
+        }
+        return changes
+    }
+
+    /**
+     * The steps of a restore in [tx], with the deleted record [load] finds: it and the records its delete cascaded
+     * to, which have its deletion time, lose that time. Every record they point to must be live, or come back with
+     * them. Returns every change, the restored record's first.
+     */
+    private suspend fun restoreIn(tx: DataSource, resource: Resource, origin: Origin, id: String, load: suspend () -> Record): List<Change> {
+        val current = load()
+        val deletedAt = current[resource.deletedField!!.name]
+            ?: throw ApiException(ErrorCode.CONFLICT, "'${resource.name}/$id' isn't deleted, so there is nothing to restore.")
+        val restored = linkedMapOf((resource.name to id) to (resource to current))
+        val queue = ArrayDeque(listOf(resource to id))
+        while (queue.isNotEmpty()) {
+            val (parent, parentId) = queue.removeFirst()
+            for ((child, relation) in referrers[parent.name].orEmpty()) {
+                if (relation.onDelete != OnDelete.CASCADE) continue
+                val time = child.deletedField ?: continue
+                val filter = Filter.And(
+                    listOf(Filter.Compare(relation.field, Comparison.EQ, Value.Text(parentId)), Filter.Compare(time.name, Comparison.EQ, deletedAt)),
+                )
+                for (childId in idsWhere(tx, child, filter)) {
+                    if ((child.name to childId) in restored) continue
+                    restored[child.name to childId] = child to (tx.get(child, childId) ?: continue)
+                    queue += child to childId
+                }
+            }
+        }
+        for ((key, kept) in restored) {
+            val (target, record) = kept
+            for (field in target.fields.filter { it.type == FieldType.REFERENCE }) {
+                val referenced = resource(field.target!!)
+                if (referenced.deletedField == null) continue
+                for (parentId in referenceIds(record[field.name])) {
+                    if ((referenced.name to parentId) in restored) continue
+                    val parent = tx.get(referenced, parentId) ?: continue
+                    if (isDeleted(referenced, parent)) {
+                        throw ApiException(
+                            ErrorCode.CONFLICT,
+                            "Restore '${referenced.name}/$parentId' first: '${target.name}/${key.second}' points to it through '${field.name}'.",
+                        )
+                    }
+                }
+            }
+        }
+        val changes = mutableListOf<Change>()
+        for ((key, kept) in restored) {
+            val (target, before) = kept
+            val after = tx.update(target, key.second, mapOf(target.deletedField!!.name to null)) ?: throw notFound(target, key.second)
+            written(Change.Updated(target, before, after), origin, tx)
+            changes += Change.Updated(target, before, after)
+        }
+        return changes
+    }
+
+    /** Throws a conflict if a [Restriction] still has records that the same delete doesn't reach, in [doomed]. */
+    private fun checkRestrictions(restricted: List<Restriction>, doomed: Set<Pair<String, String>>) {
+        // A record that the same delete removes doesn't hold it back.
+        for (restriction in restricted) {
+            val blocking = restriction.ids.filter { (restriction.child.name to it) !in doomed }
+            if (blocking.isEmpty()) continue
+            val one = blocking.size == 1
+            val name = restriction.child.name
+            throw ApiException(
+                ErrorCode.CONFLICT,
+                if (restriction.deleted.containsAll(blocking)) {
+                    "'${restriction.parent}' can't be deleted for good while ${blocking.size} deleted '$name' record${if (one) "" else "s"} " +
+                        "point${if (one) "s" else ""} to it through '${restriction.relation.name}', such as '${blocking.first()}': delete " +
+                        "${if (one) "it" else "them"} for good first."
+                } else {
+                    "'${restriction.parent}' can't be deleted while ${blocking.size} '$name' record${if (one) "" else "s"} " +
+                        "point${if (one) "s" else ""} to it through '${restriction.relation.name}', such as '${blocking.first()}'."
+                },
+            )
+        }
+    }
+
+    /**
+     * The records of [child] whose [relation] points to [parent], which hold its delete back; [deleted] are the ones
+     * among them that are deleted but kept.
+     */
+    private class Restriction(
+        val parent: String,
+        val child: Resource,
+        val relation: Relation.BelongsTo,
+        val ids: List<String>,
+        val deleted: Set<String> = emptySet(),
+    )
 
     /** Every [Relation.BelongsTo] in the schema, with the resource that has it, by the relation's target. */
     private val referrers: Map<String, List<Pair<Resource, Relation.BelongsTo>>> = schema.resources
@@ -487,7 +686,7 @@ public class ResourceService(
         authorize(target, Operation.READ, caller)
         get(resource, caller, id)
         val link = Filter.Compare(relation.foreignField, Comparison.EQ, Value.Text(id))
-        val narrowed = query.narrowed(link).narrowed(scopeFilter(target, Operation.READ, caller))
+        val narrowed = query.narrowed(link).narrowed(scopeFilter(target, Operation.READ, caller)).narrowed(deletedFilter(target))
         return queried { dataSource.list(target, narrowed) }
     }
 
@@ -500,17 +699,34 @@ public class ResourceService(
     private fun inScope(resource: Resource, operation: Operation, caller: Identity?, record: Record): Boolean =
         scopeClauses(resource, operation, caller).all { clauses -> clauses.any { (field, values) -> (record[field] as? Value.Text)?.value in values } }
 
-    /** Returns the record of [resource] with [id] if it is in [caller]'s read scope, and throws not found otherwise. */
-    private suspend fun readable(source: DataSource, resource: Resource, caller: Identity?, id: String): Record {
+    /**
+     * Returns the record of [resource] with [id] if it is in [caller]'s read scope and one of the records [deleted]
+     * asks for, and throws not found otherwise.
+     */
+    private suspend fun readable(
+        source: DataSource,
+        resource: Resource,
+        caller: Identity?,
+        id: String,
+        deleted: DeletedRecords = DeletedRecords.EXCLUDE,
+    ): Record {
         val provider = provider(resource)
         val record = if (provider == null) source.get(resource, id) else providedGet(resource, provider, id)
         if (record == null || !inScope(resource, Operation.READ, caller, record)) throw notFound(resource, id)
+        if (!deleted.admits(isDeleted(resource, record))) throw notFound(resource, id)
         return record
     }
 
     /** Returns the record [readable] finds, and throws forbidden if it is outside [caller]'s scope for [operation]. */
-    private suspend fun writable(source: DataSource, resource: Resource, operation: Operation, caller: Identity?, id: String): Record {
-        val record = readable(source, resource, caller, id)
+    private suspend fun writable(
+        source: DataSource,
+        resource: Resource,
+        operation: Operation,
+        caller: Identity?,
+        id: String,
+        deleted: DeletedRecords = DeletedRecords.EXCLUDE,
+    ): Record {
+        val record = readable(source, resource, caller, id, deleted)
         if (!inScope(resource, operation, caller, record)) {
             throw ApiException(ErrorCode.FORBIDDEN, "'${resource.name}/$id' is outside the records you may ${operation.name.lowercase()}.")
         }
@@ -620,8 +836,7 @@ public class ResourceService(
         val automatic = resource.fields.filter { it.auto != null }
         if (automatic.isEmpty()) return record
         val creating = mode == WriteMode.CREATE
-        // Milliseconds, which every adapter stores exactly.
-        val now = Value.Timestamp(Instant.fromEpochMilliseconds(clock.now().toEpochMilliseconds()))
+        val now = now()
         val callerId = caller?.id?.let { Value.Text(it) }
         val stamped = record.toMutableMap()
         for (field in automatic) {
@@ -631,6 +846,8 @@ public class ResourceService(
                 Auto.CreatedBy -> callerId.takeIf { creating }
                 Auto.UpdatedBy -> callerId
                 Auto.Version -> Value.Integer(1).takeIf { creating }
+                // Only a delete sets it, and only a restore clears it.
+                Auto.DeletedAt -> null
                 Auto.State -> resource.workflow?.let { Value.Text(it.initial) }?.takeIf { creating }
                 is Auto.Inherited -> if (creating) {
                     val parent = (record[auto.via] as? Value.Text)?.value
@@ -739,20 +956,46 @@ public class ResourceService(
         if (errors.isNotEmpty()) throw invalid(errors)
     }
 
+    /** Refuses a write of [record] whose references point to records that don't exist or are deleted. */
     private suspend fun checkReferences(source: DataSource, resource: Resource, record: Record) {
         val missing = resource.fields.filter { it.type == FieldType.REFERENCE }.flatMap { field ->
-            val ids = when (val value = record[field.name]) {
-                null -> emptyList()
-                is Value.Items -> value.values.map { (it as Value.Text).value }
-                else -> listOf((value as Value.Text).value)
-            }
-            ids.mapNotNull { id ->
-                if (source.get(resource(field.target!!), id) != null) null
-                else FieldError(field.name, FieldErrorCode.MISSING_REFERENCE, "There is no '${field.target}' with id '$id'.")
+            val target = resource(field.target!!)
+            referenceIds(record[field.name]).mapNotNull { id ->
+                val found = source.get(target, id)
+                when {
+                    found == null -> FieldError(field.name, FieldErrorCode.MISSING_REFERENCE, "There is no '${field.target}' with id '$id'.")
+                    isDeleted(target, found) -> FieldError(field.name, FieldErrorCode.MISSING_REFERENCE, "'${field.target}/$id' is deleted.")
+                    else -> null
+                }
             }
         }
         if (missing.isNotEmpty()) throw invalid(missing)
     }
+
+    /** The ids a reference field's [value] holds: none, one, or a list's. */
+    private fun referenceIds(value: Value?): List<String> = when (value) {
+        null -> emptyList()
+        is Value.Items -> value.values.map { (it as Value.Text).value }
+        else -> listOf((value as Value.Text).value)
+    }
+
+    /** Now, in milliseconds, which every adapter stores exactly. */
+    private fun now(): Value.Timestamp = Value.Timestamp(Instant.fromEpochMilliseconds(clock.now().toEpochMilliseconds()))
+
+    /**
+     * Throws unless [caller] may see what [deleted] asks for: deleted records take a resource that keeps them, and
+     * the permission to delete its records.
+     */
+    private fun authorizeDeleted(resource: Resource, caller: Identity?, deleted: DeletedRecords) {
+        if (deleted == DeletedRecords.EXCLUDE) return
+        if (resource.deletedField == null) throw ApiException(ErrorCode.INVALID_QUERY, "'${resource.name}' doesn't keep deleted records.")
+        if (resource.permissions.of(Operation.DELETE).allows(caller?.roles)) return
+        throw if (caller == null) ApiException(ErrorCode.UNAUTHORIZED, "Sign in to see the deleted '${resource.name}' records.")
+        else ApiException(ErrorCode.FORBIDDEN, "Only callers who may delete '${resource.name}' records see the deleted ones.")
+    }
+
+    private fun keepsNoDeleted(resource: Resource) =
+        ApiException(ErrorCode.NOT_FOUND, "'${resource.name}' doesn't keep deleted records, so there is nothing to restore.")
 
     /**
      * Refuses a write of [record] that gives a unique field a value another record than [id] already holds. Checked in

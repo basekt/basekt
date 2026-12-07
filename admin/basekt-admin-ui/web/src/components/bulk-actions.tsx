@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Download, Trash2, X } from "lucide-react"
+import { Download, RotateCcw, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 import type { AdminResource, BulkFailure } from "@wire"
 import type { ListParams } from "@/api/client"
@@ -21,26 +21,37 @@ import { humanize } from "@/lib/fields"
 import { usePanel } from "@/panel"
 
 /**
- * The bar over a list with records selected: how many, and a confirmed bulk delete. [onDone] gets the records the
- * API couldn't delete, each with its reason.
+ * The bar over a list with records selected: how many, and a confirmed bulk delete. Where the resource keeps deleted
+ * records, a delete moves them to its deleted records; there, with [deleted] set, the bar restores them or deletes them
+ * for good instead. [onDone] gets the records the API refused, each with its reason.
  */
-export function BulkActions({ resource, ids, onClear, onDone }: {
+export function BulkActions({ resource, ids, deleted = false, onClear, onDone }: {
   resource: AdminResource
   ids: string[]
+  deleted?: boolean
   onClear: () => void
-  onDone: (failed: BulkFailure[]) => void
+  onDone: (failed: BulkFailure[], verb: BulkVerb) => void
 }) {
   const { api } = usePanel()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
+  const keeps = resource.deletedField != null
+  const what = `${ids.length} ${ids.length === 1 ? "record" : "records"}`
+  const from = humanize(resource.name).toLowerCase()
 
-  const remove = async () => {
+  const run = async (verb: BulkVerb) => {
     setBusy(true)
     setFailure(null)
     try {
-      const result = await api.bulkDelete(resource.name, ids)
-      if (result.deleted.length > 0) toast.success(`Deleted ${result.deleted.length} of ${ids.length}.`)
-      onDone(result.failed)
+      if (verb === "restored") {
+        const result = await api.bulkRestore(resource.name, ids)
+        if (result.restored.length > 0) toast.success(`Restored ${result.restored.length} of ${ids.length}.`)
+        onDone(result.failed, verb)
+      } else {
+        const result = await api.bulkDelete(resource.name, ids, deleted)
+        if (result.deleted.length > 0) toast.success(`Deleted ${result.deleted.length} of ${ids.length}${deleted ? " for good" : ""}.`)
+        onDone(result.failed, verb)
+      }
     } catch (error) {
       setFailure(error)
     } finally {
@@ -48,26 +59,36 @@ export function BulkActions({ resource, ids, onClear, onDone }: {
     }
   }
 
+  const label = deleted ? "Delete forever" : "Delete"
   return (
     <div className="grid gap-2">
       <div role="toolbar" aria-label="Selected records" className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
         <span className="font-medium">{ids.length} selected</span>
+        {deleted && (
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => run("restored")}>
+            <RotateCcw /> Restore
+          </Button>
+        )}
         <AlertDialog>
           <AlertDialogTrigger asChild>
             <Button variant="destructive" size="sm" disabled={busy}>
-              <Trash2 /> Delete
+              <Trash2 /> {label}
             </Button>
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Delete {ids.length} {ids.length === 1 ? "record" : "records"}?</AlertDialogTitle>
+              <AlertDialogTitle>{deleted ? `Delete ${what} forever?` : `Delete ${what}?`}</AlertDialogTitle>
               <AlertDialogDescription>
-                This removes them from {humanize(resource.name).toLowerCase()}. It can't be undone.
+                {deleted
+                  ? `This removes them from ${from} for good. It can't be undone.`
+                  : keeps
+                    ? `This moves them to the deleted ${from}, where they can be restored.`
+                    : `This removes them from ${from}. It can't be undone.`}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={remove} className="bg-destructive text-white hover:bg-destructive/90">Delete</AlertDialogAction>
+              <AlertDialogAction onClick={() => run("deleted")} className="bg-destructive text-white hover:bg-destructive/90">{label}</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
@@ -80,11 +101,14 @@ export function BulkActions({ resource, ids, onClear, onDone }: {
   )
 }
 
-/** The records a bulk delete left, each with the API's reason. */
-export function BulkFailures({ failed, onDismiss }: { failed: BulkFailure[]; onDismiss: () => void }) {
+/** What a bulk action did to the records it didn't refuse. */
+export type BulkVerb = "deleted" | "restored"
+
+/** The records a bulk delete or restore left, each with the API's reason. */
+export function BulkFailures({ failed, verb = "deleted", onDismiss }: { failed: BulkFailure[]; verb?: BulkVerb; onDismiss: () => void }) {
   return (
     <Alert variant="destructive">
-      <AlertTitle>{failed.length} not deleted</AlertTitle>
+      <AlertTitle>{failed.length} not {verb}</AlertTitle>
       <AlertDescription>
         <ul className="list-disc pl-4">
           {failed.map((f) => (

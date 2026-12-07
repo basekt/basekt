@@ -1,6 +1,6 @@
 # sample-shop
 
-A small shop backend: Exposed on H2, JWT and bearer sign-in, a hook that keeps the price above the cost, product images on local disk, the admin API, the admin panel with an indigo theme set in Kotlin, and an OpenAPI document at `/openapi.json`.
+A small shop backend: Exposed on H2, JWT and bearer sign-in, a hook that keeps the price above the cost, product images on local disk, the admin API, the admin panel with an indigo theme set in Kotlin, customers that are kept when deleted so the panel can restore them, and an OpenAPI document at `/openapi.json`.
 
 It is a sample and is not published.
 

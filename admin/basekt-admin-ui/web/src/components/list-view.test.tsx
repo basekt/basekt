@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
-import { apiError, fakeFetch, gallerySchema, helpDeskSchema, librarySchema, page, switchboardSchema } from "@/test/fixtures"
+import { apiError, authors, books, fakeFetch, gallerySchema, helpDeskSchema, librarySchema, page, switchboardSchema } from "@/test/fixtures"
 import { renderPanel } from "@/test/render"
 import { shortId } from "@/components/list-view"
 
@@ -158,6 +158,73 @@ describe("the list view", () => {
     expect(screen.getByText(/Emma is on loan\./)).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByText("Dune")).not.toBeInTheDocument())
     expect(screen.getByRole("checkbox", { name: "Select b2" })).toBeChecked()
+  })
+
+  it("keeps deleted records apart: restores them, or deletes them for good", async () => {
+    const user = userEvent.setup()
+    const deletedAt = { name: "deletedAt", type: "instant" as const, required: false, values: null, target: null, rules: [], bucket: null, scopedValues: null, auto: { kind: "deletedAt" as const }, list: false, markdown: null, fields: null, itemIds: false }
+    const kept = { ...books, deletedField: "deletedAt", fields: [...books.fields, deletedAt] }
+    let live = [library[1]!]
+    let gone = [{ ...library[0]!, deletedAt: "2026-12-01T08:00:00Z" }]
+    const fetch = fakeFetch(({ url, body }) => {
+      if (url.pathname === "/admin/api/schema") return { body: { ...librarySchema, resources: [kept, authors] } }
+      if (url.pathname === "/admin/api/resources/books/records") return { body: page(url.searchParams.get("deleted") === "only" ? gone : live) }
+      if (url.pathname === "/admin/api/resources/books/bulk-delete") {
+        if ((body as { permanent?: boolean }).permanent) gone = []
+        else [live, gone] = [[], [...gone, { ...library[1]!, deletedAt: "2026-12-02T08:00:00Z" }]]
+        return { body: { deleted: ["b2"], failed: [] } }
+      }
+      if (url.pathname === "/admin/api/resources/books/bulk-restore") {
+        expect(body).toEqual({ ids: ["b1", "b2"] })
+        ;[live, gone] = [[library[0]!], gone.filter((r) => r.id === "b2")]
+        return { body: { restored: ["b1"], failed: [{ id: "b2", error: apiError("conflict", "Restore 'authors/a9' first.") }] } }
+      }
+    })
+    renderPanel("/admin/r/books", fetch)
+
+    // The live records leave out the deletion time, which none of them has.
+    const table = await screen.findByRole("table")
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).not.toContain("Deleted at")
+    await user.click(await within(table).findByRole("checkbox", { name: "Select b2" }))
+    await user.click(within(screen.getByRole("toolbar")).getByRole("button", { name: /delete/i }))
+    expect(await screen.findByText(/moves them to the deleted books, where they can be restored/)).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Delete" }))
+    await waitFor(() => expect(screen.queryByText("Emma")).not.toBeInTheDocument())
+
+    await user.click(screen.getByRole("button", { name: "Deleted" }))
+    expect(await screen.findByText("Dune")).toBeInTheDocument()
+    expect(fetch.calls.some((call) => call.url.searchParams.get("deleted") === "only")).toBe(true)
+    expect(within(screen.getByRole("table")).getAllByRole("columnheader").map((h) => h.textContent)).toContain("Deleted at")
+    // A deleted record has no page, and the deleted records take no new one.
+    expect(screen.queryByRole("link", { name: "b1" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: /new/i })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole("checkbox", { name: "Select all on this page" }))
+    await user.click(within(screen.getByRole("toolbar")).getByRole("button", { name: "Restore" }))
+    expect(await screen.findByText("1 not restored")).toBeInTheDocument()
+    expect(screen.getByText(/Restore 'authors\/a9' first\./)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText("Dune")).not.toBeInTheDocument())
+
+    await user.click(within(screen.getByRole("toolbar")).getByRole("button", { name: "Delete forever" }))
+    expect(await screen.findByText(/removes them from books for good/)).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Delete forever" }))
+    expect(await screen.findByText("No deleted records.")).toBeInTheDocument()
+    expect(fetch.calls.filter((call) => call.url.pathname.endsWith("/bulk-delete")).map((call) => call.body)).toEqual([
+      { ids: ["b2"] },
+      { ids: ["b2"], permanent: true },
+    ])
+  })
+
+  it("shows no deleted records to a caller who may not delete", async () => {
+    const kept = { ...books, deletedField: "deletedAt", operations: ["read" as const] }
+    const fetch = fakeFetch(({ url }) => {
+      if (url.pathname === "/admin/api/schema") return { body: { ...librarySchema, resources: [kept, authors] } }
+      if (url.pathname === "/admin/api/resources/books/records") return { body: page(library) }
+    })
+    renderPanel("/admin/r/books?deleted=only", fetch)
+
+    expect(await screen.findByText("Dune")).toBeInTheDocument()
+    expect(screen.queryByRole("group", { name: "Records shown" })).not.toBeInTheDocument()
   })
 
   it("lists a read-only resource with no edit controls, and offers only the filters and sorts it takes", async () => {

@@ -95,6 +95,12 @@ public data class Resource(
     /** Returns the relation called [name], or `null` if there isn't one. */
     public fun relation(name: String): Relation? = relations.firstOrNull { it.name == name }
 
+    /**
+     * The field that holds when a record was deleted, if this resource keeps deleted records (see [Auto.DeletedAt]),
+     * or `null` if a delete removes them.
+     */
+    public val deletedField: Field? get() = fields.firstOrNull { it.auto == Auto.DeletedAt }
+
     /** Returns the setting kept under [key], decoded with [serializer], or `null` if there isn't one. */
     public fun <T> extension(key: String, serializer: KSerializer<T>): T? =
         extensions[key]?.let { SchemaJson.decodeFromJsonElement(serializer, it) }
@@ -106,6 +112,12 @@ public data class Resource(
     public companion object {
         /** The name of the identifier every record has. */
         public const val ID: String = "id"
+
+        /**
+         * The query parameter that asks a resource that keeps deleted records for them: `deleted=only` lists only the
+         * deleted ones, and `deleted=include` lists both. See [Auto.DeletedAt].
+         */
+        public const val DELETED_PARAMETER: String = "deleted"
     }
 }
 
@@ -302,6 +314,16 @@ public sealed interface Auto {
     @Serializable
     @SerialName("version")
     public data object Version : Auto
+
+    /**
+     * When the record was deleted, on an [FieldType.INSTANT] field: unset while the record is live. A resource with
+     * one keeps what is deleted: a delete sets the time instead of removing the record, which is then left out of
+     * lists, reads, reports and references until it is restored or deleted for good. Only a delete sets it, and only a
+     * restore clears it. A resource has at most one.
+     */
+    @Serializable
+    @SerialName("deletedAt")
+    public data object DeletedAt : Auto
 
     /**
      * A copy of [field] of the record that this resource's reference field [via] points to, taken once when the record

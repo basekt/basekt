@@ -167,6 +167,7 @@ public val shopSchema: Schema = schema {
         string("email") { required(); pattern("[^@\\s]+@[^@\\s]+", "Must be an email address.") }
         string("name")
         hasMany("orders", "orders", foreignField = "customerId")
+        softDelete()   // a deleted customer is kept, to restore from the admin panel
         permissions { read("staff"); write("staff") }
     }
     resource(Orders)
