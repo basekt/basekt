@@ -34,7 +34,13 @@ internal class AuditRecorder(
         if (resource.name == log.name || resource.name in skipped) return
         when (change) {
             is Change.Created -> record(context, "create", resource, change.record.id(), changes = fields(resource, change.record))
-            is Change.Updated -> record(context, "update", resource, change.after.id(), changes = diff(resource, change.before, change.after))
+            // A delete that keeps the record is an update of its deletion time, logged as the delete it is; a restore
+            // stays an update, of the time back to null.
+            is Change.Updated -> {
+                val deletedAt = resource.deletedField?.name
+                val kept = deletedAt != null && change.before[deletedAt] == null && change.after[deletedAt] != null
+                record(context, if (kept) "delete" else "update", resource, change.after.id(), changes = diff(resource, change.before, change.after))
+            }
             is Change.Deleted -> record(context, "delete", resource, change.before.id(), changes = fields(resource, change.before))
         }
     }

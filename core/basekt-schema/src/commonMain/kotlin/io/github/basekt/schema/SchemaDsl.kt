@@ -201,6 +201,14 @@ public class ResourceBuilder internal constructor(private val name: String) : Fi
         instant("updatedAt") { updatedAt() }
     }
 
+    /**
+     * Keeps deleted records: declares the instant [field] that holds when a record was deleted. A delete then sets it
+     * instead of removing the record, and the record can be restored or deleted for good. See [Auto.DeletedAt].
+     */
+    public fun softDelete(field: String = "deletedAt") {
+        instant(field) { deletedAt() }
+    }
+
     /** Sets who may read and write this resource's records. Everything not granted is denied. */
     public fun permissions(block: PermissionsBuilder.() -> Unit) {
         permissions = PermissionsBuilder(permissions).apply(block).build()
@@ -403,6 +411,9 @@ public class FieldBuilder internal constructor() {
 
     /** The server sets the field to the id of the caller who last wrote the record. */
     public fun updatedBy(): Unit = auto(Auto.UpdatedBy)
+
+    /** The field holds when the record was deleted, and the resource keeps deleted records. See [Auto.DeletedAt]. */
+    public fun deletedAt(): Unit = auto(Auto.DeletedAt)
 
     /**
      * The server copies [field] of the record that the reference field [via] points to into this field when the

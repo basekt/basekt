@@ -35,7 +35,9 @@ resource action. Everything it writes is one transaction, and `fail` rolls it al
 `delete` in an action go through the same steps as the REST API ([automatic fields](automatic-fields.md), validation,
 [hooks](hooks.md), [versions](concurrent-writes.md#versions), [delete rules](schema.md#deleting-records)), with the
 action's permission in place of the caller's. `deleteWhere(resource, filter)` deletes every record that matches, the
-same way, as an [erasure](schema.md#erasing-what-a-principal-owns) does.
+same way, as an [erasure](schema.md#erasing-what-a-principal-owns) does. On a resource that
+[keeps its deleted records](deleted-records.md#in-actions), both keep them unless `permanent = true`, and `restore`
+brings one back.
 A record action needs the record in the caller's update [scope](permissions.md#record-scopes). The admin API lists
 the actions each caller may run, and the panel shows them as buttons, with a form for their input.
 

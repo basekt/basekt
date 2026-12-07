@@ -13,8 +13,12 @@ install(BaseKtAdmin) { path = "/admin/api" }           // basekt-admin-api
 | `GET /resources/{name}/records` | a page with a `total`: the same filters, sort and cursor, plus `search`, and the [labels](admin-panel.md#naming-records) of its records and of the records they point to |
 | `GET /resources/{name}/labels?id=…&id=…` | the labels of the named records the caller may read |
 | `POST`, `GET`, `PATCH`, `DELETE /resources/{name}/records[/{id}]` | create, read, update and delete |
-| `POST /resources/{name}/bulk-delete` | deletes several records and reports each one |
+| `POST /resources/{name}/bulk-delete` | deletes several records and reports each one. `"permanent": true` deletes them for good |
+| `POST /resources/{name}/records/{id}/restore`, `POST /resources/{name}/bulk-restore` | restore one or several [deleted records](deleted-records.md), reporting each one |
 | `GET /resources/{name}/export.csv` | the list as CSV |
+
+On a resource that [keeps its deleted records](deleted-records.md), `/schema` names its `deletedField`, the list,
+a record's read and the CSV export take `deleted=only` or `deleted=include`, and a `DELETE` takes `permanent=true`.
 
 It also serves [aggregates](aggregates-reports.md#aggregates) at `GET /admin/api/resources/{name}/aggregate`, with
 `search` too, and lists the [actions](actions-workflows.md) each caller may run.

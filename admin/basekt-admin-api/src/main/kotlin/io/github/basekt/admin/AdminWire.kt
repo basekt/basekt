@@ -92,6 +92,13 @@ public data class AdminResource(
     val filters: List<AdminFilter>? = null,
     /** Optional presentation hints for the panel: card slots, inline detail layout and row ordering. */
     val view: AdminView? = null,
+    /**
+     * The field that holds when a record was deleted, if the resource keeps deleted records; `null` if a delete
+     * removes them. Callers who may delete its records list the deleted ones with `deleted=only`, restore one with
+     * `POST {path}/resources/{name}/records/{id}/restore` or `bulk-restore`, and delete one for good with
+     * `permanent=true`, or `permanent` in a bulk delete.
+     */
+    val deletedField: String? = null,
 )
 
 /** A field a list may be filtered on, and the operators it takes. See [AdminResource.filters]. */
@@ -277,6 +284,24 @@ public data class AdminLabels(
 public data class BulkDeleteRequest(
     /** The ids to delete. */
     val ids: List<String>,
+    /** On a resource that keeps deleted records, whether to delete them for good instead of keeping them as deleted. */
+    val permanent: Boolean = false,
+)
+
+/** The body of `POST {path}/resources/{name}/bulk-restore`, on a resource that keeps deleted records. */
+@Serializable
+public data class BulkRestoreRequest(
+    /** The ids of the deleted records to bring back. */
+    val ids: List<String>,
+)
+
+/** What a bulk restore did. Each record is restored in its own transaction, with what its delete cascaded to. */
+@Serializable
+public data class BulkRestoreResult(
+    /** The ids that were restored. */
+    val restored: List<String>,
+    /** The ids that weren't, with why. */
+    val failed: List<BulkFailure>,
 )
 
 /** What a bulk delete did. Each record is deleted in its own transaction. */

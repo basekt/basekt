@@ -159,6 +159,30 @@ class AuditTest {
     }
 
     @Test
+    fun `a delete that keeps the record is logged as a delete, and its restore as an update`() = app(
+        schema {
+            auditLog("audit", readers = setOf("manager"))
+            resource("seeds") {
+                string("variety") { required() }
+                softDelete()
+                permissions { read(authenticated); write("gardener") }
+            }
+        },
+    ) {
+        client.post("/api/seeds") { caller("ana", "gardener"); json("""{"id": "s1", "variety": "Kale"}""") }
+        client.delete("/api/seeds/s1") { caller("ana", "gardener") }
+        client.post("/api/seeds/s1/restore") { caller("ben", "gardener") }
+
+        val logged = entries("&sort=at,operationId").filter { it.text("operation") != "create" }
+        val deleted = logged.single { it.text("operation") == "delete" }
+        assertEquals("ana", deleted.text("actor"))
+        assertEquals("""{"deletedAt":{"from":null,"to":"2026-10-23T10:00:00Z"}}""", deleted.changes().toString())
+        val restored = logged.single { it.text("operation") == "update" }
+        assertEquals("ben", restored.text("actor"))
+        assertEquals("""{"deletedAt":{"from":"2026-10-23T10:00:00Z","to":null}}""", restored.changes().toString())
+    }
+
+    @Test
     fun `a write that rolls back leaves no entry, and skipped resources aren't logged`() = app(
         nurserySchema,
         configure = { hooks { beforeCreate("plants") { plant -> if ((plant["name"] as Value.Text).value == "Weed") veto("name", "No weeds.") else proceed(plant) } } },

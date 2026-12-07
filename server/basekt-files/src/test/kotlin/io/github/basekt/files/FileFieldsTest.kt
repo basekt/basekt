@@ -55,6 +55,12 @@ class FileFieldsTest {
                         file("avatar", "avatars")
                         permissions { read(everyone); write("staff") }
                     }
+                    resource("badges") {
+                        string("name") { required() }
+                        file("emblem", "avatars")
+                        softDelete()
+                        permissions { read(everyone); write("staff") }
+                    }
                     resource(model<Letter>("letters") {
                         file(Letter::scan, "scans")
                         permissions { read("staff"); write("staff") }
@@ -114,6 +120,18 @@ class FileFieldsTest {
 
         write("PATCH", "/api/members/m1", """{"avatar": null}""")
         assertEquals(false, exists(second))
+    }
+
+    @Test
+    fun `a record deleted and kept keeps its file until it is deleted for good`() = app {
+        val emblem = upload("avatars")
+        assertEquals(HttpStatusCode.Created, write("POST", "/api/badges", """{"id": "b1", "name": "Gold", "emblem": "$emblem"}""").status)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/badges/b1").status)
+        assertEquals(true, exists(emblem), "a restore needs it")
+        assertEquals(HttpStatusCode.OK, client.post("/api/badges/b1/restore").status)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/badges/b1").status)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/badges/b1?permanent=true").status)
+        assertEquals(false, exists(emblem))
     }
 
     @Test

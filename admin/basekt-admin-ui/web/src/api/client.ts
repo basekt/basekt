@@ -1,4 +1,4 @@
-import type { AdminAggregatePage, AdminLabels, AdminPage, AdminSchema, ApiError, BulkDeleteResult, JsonObject } from "@wire"
+import type { AdminAggregatePage, AdminLabels, AdminPage, AdminSchema, ApiError, BulkDeleteResult, BulkRestoreResult, JsonObject } from "@wire"
 
 /** The call a failure came from: its method and path (with the query, never a token), and its request id, if any. */
 export interface FailedCall {
@@ -134,8 +134,17 @@ export class AdminApi {
     return this.json("PATCH", `${this.records(resource)}/${encodeURIComponent(id)}`, changes)
   }
 
-  async remove(resource: string, id: string): Promise<void> {
-    await this.send("DELETE", `${this.records(resource)}/${encodeURIComponent(id)}`)
+  /**
+   * Deletes the record [id]. A resource that keeps deleted records keeps it, to be restored, unless [permanent] deletes
+   * it for good.
+   */
+  async remove(resource: string, id: string, permanent = false): Promise<void> {
+    await this.send("DELETE", `${this.records(resource)}/${encodeURIComponent(id)}${permanent ? "?permanent=true" : ""}`)
+  }
+
+  /** Brings back the deleted record [id], with the records its delete cascaded to. Resolves to the record. */
+  restore(resource: string, id: string): Promise<JsonObject> {
+    return this.json("POST", `${this.records(resource)}/${encodeURIComponent(id)}/restore`)
   }
 
   /** Runs [action] on the record [id], or on the whole resource without one. Resolves to its answer, or null. */
@@ -150,8 +159,14 @@ export class AdminApi {
     return this.json("GET", `/resources/${encodeURIComponent(resource)}/aggregate${query(params)}`)
   }
 
-  bulkDelete(resource: string, ids: string[]): Promise<BulkDeleteResult> {
-    return this.json("POST", `/resources/${encodeURIComponent(resource)}/bulk-delete`, { ids })
+  /** Deletes the records [ids], each on its own; [permanent] deletes for good where the resource keeps deleted records. */
+  bulkDelete(resource: string, ids: string[], permanent = false): Promise<BulkDeleteResult> {
+    return this.json("POST", `/resources/${encodeURIComponent(resource)}/bulk-delete`, permanent ? { ids, permanent } : { ids })
+  }
+
+  /** Restores the deleted records [ids], each on its own. */
+  bulkRestore(resource: string, ids: string[]): Promise<BulkRestoreResult> {
+    return this.json("POST", `/resources/${encodeURIComponent(resource)}/bulk-restore`, { ids })
   }
 
   /** Downloads the CSV export with the list's filters, sort and search, sending the same credentials. */

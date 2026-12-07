@@ -2,6 +2,7 @@ package io.github.basekt.server
 
 import io.github.basekt.data.AggregatePage
 import io.github.basekt.data.Page
+import io.github.basekt.data.Query
 import io.github.basekt.schema.Record
 import io.github.basekt.schema.Relation
 import io.github.basekt.schema.Resource
@@ -36,6 +37,14 @@ internal fun Route.baseKtRoutes(runtime: BaseKtRuntime, defaultPageSize: Int, ma
     fun RoutingCall.query(resource: Resource) =
         parseQuery(resource, request.queryParameters.toMap(), defaultPageSize, maxPageSize)
 
+    /** The list query, without the `deleted` parameter of a resource that keeps deleted records, and its choice. */
+    fun RoutingCall.listQuery(resource: Resource): Pair<Query, DeletedRecords> {
+        val parameters = request.queryParameters.toMap()
+        if (resource.deletedField == null) return parseQuery(resource, parameters, defaultPageSize, maxPageSize) to DeletedRecords.EXCLUDE
+        val deleted = DeletedRecords.parse(parameters[Resource.DELETED_PARAMETER]?.lastOrNull())
+        return parseQuery(resource, parameters - Resource.DELETED_PARAMETER, defaultPageSize, maxPageSize) to deleted
+    }
+
     route(runtime.basePath) {
         get(SCHEMA_PATH) { call.respondText(schemaJson, ContentType.Application.Json) }
         get("$AGGREGATE_PATH/{resource}") {
@@ -52,7 +61,10 @@ internal fun Route.baseKtRoutes(runtime: BaseKtRuntime, defaultPageSize: Int, ma
                     handle(runtime) { caller -> respondAnswer(service.run(resource, call.parameters["action"]!!, caller, null, optionalBody())) }
                 }
                 get {
-                    handle(runtime) { caller -> respondPage(resource, service.list(resource, caller, call.query(resource))) }
+                    handle(runtime) { caller ->
+                        val (query, deleted) = call.listQuery(resource)
+                        respondPage(resource, service.list(resource, caller, query, deleted))
+                    }
                 }
                 post {
                     handle(runtime) { caller ->
@@ -63,7 +75,7 @@ internal fun Route.baseKtRoutes(runtime: BaseKtRuntime, defaultPageSize: Int, ma
                 }
                 route("{id}") {
                     get {
-                        handle(runtime) { caller -> respondJson(resource.encodeRecord(service.get(resource, caller, id()))) }
+                        handle(runtime) { caller -> respondJson(resource.encodeRecord(service.get(resource, caller, id(), deleted(resource)))) }
                     }
                     patch {
                         handle(runtime) { caller ->
@@ -72,8 +84,13 @@ internal fun Route.baseKtRoutes(runtime: BaseKtRuntime, defaultPageSize: Int, ma
                     }
                     delete {
                         handle(runtime) { caller ->
-                            service.delete(resource, caller, id())
+                            service.delete(resource, caller, id(), permanent())
                             call.respond(HttpStatusCode.NoContent)
+                        }
+                    }
+                    if (resource.deletedField != null) {
+                        post(RESTORE_PATH) {
+                            handle(runtime) { caller -> respondJson(resource.encodeRecord(service.restore(resource, caller, id()))) }
                         }
                     }
                     post("actions/{action}") {
@@ -104,6 +121,23 @@ private suspend fun RoutingContext.handle(runtime: BaseKtRuntime, block: suspend
 }
 
 private fun RoutingContext.id(): String = call.parameters["id"]!!
+
+/** The route under a record that restores it, on a resource that keeps deleted records. */
+public const val RESTORE_PATH: String = "restore"
+
+/** The query parameter that deletes a record for good, on a resource that keeps deleted records. */
+public const val PERMANENT_PARAMETER: String = "permanent"
+
+/** Reads a record route's `deleted` parameter, on a resource that keeps deleted records; others ignore it. */
+internal fun RoutingContext.deleted(resource: Resource): DeletedRecords =
+    if (resource.deletedField == null) DeletedRecords.EXCLUDE
+    else DeletedRecords.parse(call.request.queryParameters[Resource.DELETED_PARAMETER])
+
+/** Reads a delete's `permanent` parameter: `true` deletes for good. */
+internal fun RoutingContext.permanent(): Boolean {
+    val value = call.request.queryParameters[PERMANENT_PARAMETER] ?: return false
+    return value.toBooleanStrictOrNull() ?: throw ApiException(ErrorCode.BAD_REQUEST, "$PERMANENT_PARAMETER takes true or false.")
+}
 
 private suspend fun RoutingContext.body(): JsonObject {
     val text = call.receiveText()

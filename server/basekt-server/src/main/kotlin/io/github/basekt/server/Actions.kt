@@ -55,25 +55,39 @@ public class ActionContext internal constructor(
 
     /**
      * Deletes the record of [resource] with [id], with the same steps as a delete through the API, including what
-     * the [io.github.basekt.schema.OnDelete] rules of the records that belong to it call for.
+     * the [io.github.basekt.schema.OnDelete] rules of the records that belong to it call for. On a resource that keeps
+     * deleted records it is kept, as deleted, unless [permanent].
      */
-    public suspend fun delete(resource: Resource, id: String) {
-        changes += service.trustedDelete(data, resource, origin, id)
+    public suspend fun delete(resource: Resource, id: String, permanent: Boolean = false) {
+        changes += service.trustedDelete(data, resource, origin, id, permanent)
     }
 
     /**
      * Deletes every record of [resource] that matches [filter], each like [delete], and returns how many it deleted.
      * A record that an earlier one's cascade already removed isn't counted. One action can erase what a caller owns
-     * across many resources this way, such as every record whose `createdBy` is theirs, in one transaction.
+     * across many resources this way, such as every record whose `createdBy` is theirs, in one transaction. Unless
+     * [permanent], records already deleted but kept are left as they are.
      */
-    public suspend fun deleteWhere(resource: Resource, filter: Filter): Int {
+    public suspend fun deleteWhere(resource: Resource, filter: Filter, permanent: Boolean = false): Int {
         var deleted = 0
-        for (id in service.idsWhere(data, resource, filter)) {
-            if (data.get(resource, id) == null) continue
-            changes += service.trustedDelete(data, resource, origin, id)
+        val live = if (permanent) null else service.deletedFilter(resource)
+        for (id in service.idsWhere(data, resource, live?.let { Filter.And(listOf(filter, it)) } ?: filter)) {
+            val record = data.get(resource, id) ?: continue
+            if (!permanent && service.isDeleted(resource, record)) continue
+            changes += service.trustedDelete(data, resource, origin, id, permanent)
             deleted++
         }
         return deleted
+    }
+
+    /**
+     * Brings back the deleted record of [resource] with [id], with the records its delete cascaded to, as a restore
+     * through the API does, and returns it.
+     */
+    public suspend fun restore(resource: Resource, id: String): Record {
+        val restored = service.trustedRestore(data, resource, origin, id)
+        changes += restored
+        return (restored.first() as Change.Updated).after
     }
 
     /** Stops the action and rolls back what it wrote, refusing it with [reason]. */

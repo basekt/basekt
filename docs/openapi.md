@@ -22,6 +22,7 @@ request id header are BaseKt's own settings, so the document always matches what
 | `GET /api/{resource}` | `{resource}.list`: every `field=` and `field[op]=` filter the field's type takes, `sort` (only real field names), `limit` (with BaseKt's default and maximum) and `cursor`, answering a `{resource}.page` |
 | `POST /api/{resource}` | `{resource}.create`, with a `{resource}.create` body: required fields, the id the client may give, no automatic or hidden fields, nothing else (`additionalProperties: false`) |
 | `GET`, `PATCH`, `DELETE /api/{resource}/{id}` | `.get`, `.update` (a `{resource}.patch` body, which may carry the [version](concurrent-writes.md) it last read) and `.delete` |
+| `POST /api/{resource}/{id}/restore` | `.restore`, on a resource that [keeps its deleted records](deleted-records.md), whose list and `.get` take `deleted` and whose `.delete` takes `permanent` |
 | `GET /api/{resource}/{id}/{relation}` | `.relation.{name}`: the record a `belongsTo` points to, or a page of a `hasMany`, which takes the target's filters |
 | `POST /api/{resource}[/{id}]/actions/{name}` | `.action.{name}`, for [actions and workflow transitions](actions-workflows.md), with an `{resource}.{name}.input` body |
 | `GET /api/aggregate/{resource}` | `.aggregate`, with `groupBy`, the measures and the filters. A [provided](schema.md#live-data-from-your-own-code) resource has none |

@@ -39,6 +39,7 @@ export interface AdminResource {
   readOnly: boolean;
   filters: AdminFilter[] | null;
   view: AdminView | null;
+  deletedField: string | null;
 }
 
 export interface AdminField {
@@ -88,7 +89,7 @@ export interface RulePattern {
   message: string | null;
 }
 
-export type Auto = AutoCreatedAt | AutoCreatedBy | AutoInherited | AutoSequence | AutoState | AutoUpdatedAt | AutoUpdatedBy | AutoVersion;
+export type Auto = AutoCreatedAt | AutoCreatedBy | AutoDeletedAt | AutoInherited | AutoSequence | AutoState | AutoUpdatedAt | AutoUpdatedBy | AutoVersion;
 
 export interface AutoCreatedAt {
   kind: "createdAt";
@@ -96,6 +97,10 @@ export interface AutoCreatedAt {
 
 export interface AutoCreatedBy {
   kind: "createdBy";
+}
+
+export interface AutoDeletedAt {
+  kind: "deletedAt";
 }
 
 export interface AutoInherited {
@@ -265,6 +270,7 @@ export interface AdminLabels {
 
 export interface BulkDeleteRequest {
   ids: string[];
+  permanent: boolean;
 }
 
 export interface BulkDeleteResult {
@@ -293,3 +299,12 @@ export interface FieldError {
 }
 
 export type FieldErrorCode = "required" | "type" | "min" | "max" | "length" | "pattern" | "enum" | "custom" | "unknown_field" | "read_only" | "missing_reference" | "rejected" | "unique";
+
+export interface BulkRestoreRequest {
+  ids: string[];
+}
+
+export interface BulkRestoreResult {
+  restored: string[];
+  failed: BulkFailure[];
+}

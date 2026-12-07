@@ -7,7 +7,8 @@ panel change:
 - a sidebar of what the caller may see, under its headings and with each resource's [icon](#resource-view-layouts),
   which below 768px wide opens from a menu button as a drawer, and a home screen with the
   [reports](aggregates-reports.md#reports) they may read, as charts, with a [range picker](aggregates-reports.md#rolling-ranges) and a range menu on each card;
-- lists with search, filters, sort, cursor paging, bulk delete and CSV export;
+- lists with search, filters, sort, cursor paging, bulk delete and CSV export, and the [deleted records](#deleted-records)
+  to restore;
 - forms with a widget per field type, a [visual Markdown editor with a formula menu](rich-text.md#the-admin-panels-editor)
   for Markdown fields, including a searchable picker for references, and validation errors and hook
   vetoes shown on their fields. A create form asks for the id first when the resource has
@@ -183,6 +184,13 @@ and search. The panel lists it with a **Read-only** badge and no New, edit, dele
 offers only those fields and operators, and only those columns sort. Its actions are buttons as on any record, and
 the list shows no total, since a provider pages its records without counting them. A resource whose fields take
 every operator their type allows has `"filters": null`.
+
+## Deleted records
+
+A resource that [keeps its deleted records](deleted-records.md) has a **Live** and **Deleted** switch over its list,
+for callers who may delete. A delete there says the records can be restored. The deleted records show when each was
+deleted, and have no New button or page of their own: select some to **Restore** them, with the records their delete
+cascaded to, or to **Delete forever**. Search, filters, sort and the CSV export work on them as on the live ones.
 
 ## Markdown fields
 

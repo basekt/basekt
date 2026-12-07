@@ -17,6 +17,7 @@ import io.github.basekt.schema.toJson
 import io.github.basekt.server.ApiError
 import io.github.basekt.server.ApiException
 import io.github.basekt.server.BaseKtRuntime
+import io.github.basekt.server.DeletedRecords
 import io.github.basekt.server.ErrorCode
 import io.github.basekt.server.FilterOperator
 import io.github.basekt.server.RecordProvider
@@ -60,9 +61,10 @@ internal fun Route.adminRoutes(runtime: BaseKtRuntime, settings: AdminSettings, 
                     handle(runtime) { caller ->
                         val resource = resource(runtime)
                         val query = query(runtime, resource, settings.defaultPageSize, settings.maxPageSize)
-                        val page = service.list(resource, caller, query)
+                        val deleted = deleted(resource)
+                        val page = service.list(resource, caller, query, deleted)
                         val scope = service.scopeFilter(resource, Operation.READ, caller)
-                        val counted = listOfNotNull(query.filter, scope).let { if (it.size > 1) Filter.And(it) else it.firstOrNull() }
+                        val counted = listOfNotNull(query.filter, scope, service.deletedFilter(resource, deleted)).let { if (it.size > 1) Filter.And(it) else it.firstOrNull() }
                         val named = labels.forPage(resource, page.items, caller)
                         respondJson(AdminPage.serializer(), page.toAdmin(resource, count(runtime, resource, counted), named))
                     }
@@ -77,7 +79,7 @@ internal fun Route.adminRoutes(runtime: BaseKtRuntime, settings: AdminSettings, 
                     get {
                         handle(runtime) { caller ->
                             val resource = resource(runtime)
-                            respondRecord(resource, service.get(resource, caller, id()))
+                            respondRecord(resource, service.get(resource, caller, id(), deleted(resource)))
                         }
                     }
                     patch {
@@ -88,8 +90,14 @@ internal fun Route.adminRoutes(runtime: BaseKtRuntime, settings: AdminSettings, 
                     }
                     delete {
                         handle(runtime) { caller ->
-                            service.delete(resource(runtime), caller, id())
+                            service.delete(resource(runtime), caller, id(), permanent())
                             call.respond(HttpStatusCode.NoContent)
+                        }
+                    }
+                    post("restore") {
+                        handle(runtime) { caller ->
+                            val resource = resource(runtime)
+                            respondRecord(resource, service.restore(resource, caller, id()))
                         }
                     }
                     post("actions/{action}") {
@@ -117,7 +125,8 @@ internal fun Route.adminRoutes(runtime: BaseKtRuntime, settings: AdminSettings, 
             post("bulk-delete") {
                 handle(runtime) { caller ->
                     val resource = resource(runtime)
-                    val ids = body(BulkDeleteRequest.serializer()).ids.distinct()
+                    val request = body(BulkDeleteRequest.serializer())
+                    val ids = request.ids.distinct()
                     if (ids.isEmpty() || ids.size > settings.maxBulkDelete) {
                         throw ApiException(ErrorCode.BAD_REQUEST, "A bulk delete names from 1 to ${settings.maxBulkDelete} ids.")
                     }
@@ -125,7 +134,7 @@ internal fun Route.adminRoutes(runtime: BaseKtRuntime, settings: AdminSettings, 
                     val failed = mutableListOf<BulkFailure>()
                     for (id in ids) {
                         try {
-                            service.delete(resource, caller, id)
+                            service.delete(resource, caller, id, request.permanent)
                             deleted += id
                         } catch (e: ApiException) {
                             // Permissions are per resource: if the first id is refused, every id would be.
@@ -134,6 +143,27 @@ internal fun Route.adminRoutes(runtime: BaseKtRuntime, settings: AdminSettings, 
                         }
                     }
                     respondJson(BulkDeleteResult.serializer(), BulkDeleteResult(deleted, failed))
+                }
+            }
+            post("bulk-restore") {
+                handle(runtime) { caller ->
+                    val resource = resource(runtime)
+                    val ids = body(BulkRestoreRequest.serializer()).ids.distinct()
+                    if (ids.isEmpty() || ids.size > settings.maxBulkDelete) {
+                        throw ApiException(ErrorCode.BAD_REQUEST, "A bulk restore names from 1 to ${settings.maxBulkDelete} ids.")
+                    }
+                    val restored = mutableListOf<String>()
+                    val failed = mutableListOf<BulkFailure>()
+                    for (id in ids) {
+                        try {
+                            service.restore(resource, caller, id)
+                            restored += id
+                        } catch (e: ApiException) {
+                            if (e.error.error in perResource) throw e
+                            failed += BulkFailure(id, e.error)
+                        }
+                    }
+                    respondJson(BulkRestoreResult.serializer(), BulkRestoreResult(restored, failed))
                 }
             }
             get("aggregate") {
@@ -199,6 +229,7 @@ internal fun adminSchema(runtime: BaseKtRuntime, caller: Identity?): AdminSchema
                 }
             },
             view = if (Operation.READ in operations) resource.adminView else null,
+            deletedField = resource.deletedField?.takeUnless { it.hidden }?.name,
         )
     }
     return AdminSchema(caller = caller?.let { AdminCaller(it.id, it.roles.sorted()) }, resources = resources)
@@ -230,7 +261,8 @@ private fun Resource.searchable(provider: RecordProvider?): List<String> =
 /** Parses the list parameters: BaseKt's filters, sort, limit and cursor, plus `search` over the searchable fields. */
 private fun RoutingContext.query(runtime: BaseKtRuntime, resource: Resource, defaultLimit: Int, maxLimit: Int): Query {
     val parameters = call.request.queryParameters.toMap()
-    val query = parseQuery(resource, parameters - SEARCH, defaultLimit, maxLimit)
+    val own = if (resource.deletedField == null) setOf(SEARCH) else setOf(SEARCH, Resource.DELETED_PARAMETER)
+    val query = parseQuery(resource, parameters - own, defaultLimit, maxLimit)
     val search = search(resource, runtime.service.provider(resource), parameters) ?: return query
     return query.copy(filter = query.filter?.let { Filter.And(listOf(it, search)) } ?: search)
 }
@@ -249,9 +281,11 @@ private suspend fun count(runtime: BaseKtRuntime, resource: Resource, filter: Fi
 private suspend fun RoutingContext.exportCsv(runtime: BaseKtRuntime, settings: AdminSettings, caller: Identity?) {
     val resource = resource(runtime)
     val first = query(runtime, resource, settings.maxPageSize, settings.maxPageSize).copy(limit = settings.maxPageSize, cursor = null)
+    // The export holds the records the list shows, the deleted ones included when it shows them.
+    val deleted = deleted(resource)
     // Read the first page before answering, so a refused or invalid export is an error, not a broken file.
-    val firstPage = runtime.service.list(resource, caller, first)
-    val total = count(runtime, resource, first.filter)
+    val firstPage = runtime.service.list(resource, caller, first, deleted)
+    val total = count(runtime, resource, listOfNotNull(first.filter, runtime.service.deletedFilter(resource, deleted)).let { if (it.size > 1) Filter.And(it) else it.firstOrNull() })
     if (total != null && total > settings.maxExportRows) {
         throw ApiException(
             ErrorCode.INVALID_QUERY,
@@ -274,7 +308,7 @@ private suspend fun RoutingContext.exportCsv(runtime: BaseKtRuntime, settings: A
                 rows++
             }
             val cursor = page.nextCursor ?: break
-            page = runtime.service.list(resource, caller, first.copy(cursor = cursor))
+            page = runtime.service.list(resource, caller, first.copy(cursor = cursor), deleted)
         }
     }
 }
@@ -290,6 +324,17 @@ private suspend fun RoutingContext.handle(runtime: BaseKtRuntime, block: suspend
 private fun RoutingContext.resource(runtime: BaseKtRuntime): Resource = runtime.service.resource(call.parameters["resource"]!!)
 
 private fun RoutingContext.id(): String = call.parameters["id"]!!
+
+/** Reads the `deleted` parameter of a resource that keeps deleted records; others ignore it. */
+private fun RoutingContext.deleted(resource: Resource): DeletedRecords =
+    if (resource.deletedField == null) DeletedRecords.EXCLUDE
+    else DeletedRecords.parse(call.request.queryParameters[Resource.DELETED_PARAMETER])
+
+/** Reads a delete's `permanent` parameter: `true` deletes for good. */
+private fun RoutingContext.permanent(): Boolean {
+    val value = call.request.queryParameters["permanent"] ?: return false
+    return value.toBooleanStrictOrNull() ?: throw ApiException(ErrorCode.BAD_REQUEST, "permanent takes true or false.")
+}
 
 /** Reads the body as a JSON object, or an empty one when there is no body. */
 private suspend fun RoutingContext.optionalBody(): JsonObject {

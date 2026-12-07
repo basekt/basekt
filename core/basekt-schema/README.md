@@ -24,7 +24,7 @@ val shop = schema {
 
 - Everything else in BaseKt reads a `Schema`: the server, the admin, the data adapters.
 - Optional modules add their own blocks to a resource (`storefront { }`, `adminLinks { }`) through `Extensible`, without changing the schema.
-- A field can be `unique()`, `hidden()`, `markdown { }`, a `file(...)`, or set by the server (`createdAt()`, `sequence()`, `version()`).
+- A field can be `unique()`, `hidden()`, `markdown { }`, a `file(...)`, or set by the server (`createdAt()`, `sequence()`, `version()`, `deletedAt()`), and `softDelete()` keeps deleted records to restore.
 
 ## Documentation
 
