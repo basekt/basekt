@@ -7,7 +7,7 @@ panel change:
 - a sidebar of what the caller may see, under its headings and with each resource's [icon](#resource-view-layouts),
   which below 768px wide opens from a menu button as a drawer, and a home screen with the
   [reports](aggregates-reports.md#reports) they may read, as charts, with a [range picker](aggregates-reports.md#rolling-ranges) and a range menu on each card;
-- lists with search, filters, sort, cursor paging, bulk delete and CSV export, and the [deleted records](#deleted-records)
+- lists with [search](admin-api.md) (text fields and ids), filters, sort, cursor paging, bulk delete and CSV export, and the [deleted records](#deleted-records)
   to restore;
 - forms with a widget per field type, a [visual Markdown editor with a formula menu](rich-text.md#the-admin-panels-editor)
   for Markdown fields, including a searchable picker for references, and validation errors and hook
@@ -180,7 +180,7 @@ link.
 A resource served by the application's own code, such as [live data](schema.md#live-data-from-your-own-code), comes in
 the admin API's `/schema` with `"readOnly": true`, only the `read` operation, and `filters`: each field a list may
 be filtered on and the operators it takes. Its `sortable` and `searchable` fields are the ones its provider can sort
-and search. The panel lists it with a **Read-only** badge and no New, edit, delete or bulk delete; its filter menu
+and search, and search finds a record by its id only when the provider filters `id` with `eq` or `in`. The panel lists it with a **Read-only** badge and no New, edit, delete or bulk delete; its filter menu
 offers only those fields and operators, and only those columns sort. Its actions are buttons as on any record, and
 the list shows no total, since a provider pages its records without counting them. A resource whose fields take
 every operator their type allows has `"filters": null`.

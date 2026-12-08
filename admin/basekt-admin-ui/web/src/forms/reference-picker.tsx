@@ -6,17 +6,18 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { WidgetProps } from "@/forms/widgets"
-import { recordId } from "@/lib/fields"
+import { ID, recordId } from "@/lib/fields"
 import { useAsync } from "@/lib/use-async"
 import { cn } from "@/lib/utils"
 import { usePanel, useResource } from "@/panel"
 
 /**
- * A record's label when the server sent none: its first searchable field, or else its first text value. The server's
- * labels follow the resource's `adminView { label(...) }`, so they come first.
+ * A record's label when the server sent none: its first searchable field, or else its first text value. The id is
+ * searchable too but isn't a label. The server's labels follow the resource's `adminView { label(...) }`, so they come
+ * first.
  */
 export function labelOf(resource: AdminResource, record: JsonObject): string | null {
-  for (const name of [...resource.searchable, ...resource.fields.map((f) => f.name)]) {
+  for (const name of [...resource.searchable.filter((name) => name !== ID), ...resource.fields.map((f) => f.name)]) {
     const value = record[name]
     if (typeof value === "string" && value !== "") return value
   }

@@ -73,7 +73,7 @@ class AdminRoutesTest {
         assertEquals(listOf("bins", "parts"), keeper.resources.map { it.name })
         val parts = keeper.resources.single { it.name == "parts" }
         assertEquals(listOf(io.github.basekt.schema.Operation.READ, io.github.basekt.schema.Operation.CREATE, io.github.basekt.schema.Operation.UPDATE), parts.operations)
-        assertEquals(listOf("name", "note"), parts.searchable)
+        assertEquals(listOf("name", "note", "id"), parts.searchable)
         assertEquals(listOf("id", "name", "note", "quantity", "cost", "countedAt", "binId"), parts.sortable)
         assertEquals(AdminRelation("bin", RelationKind.BELONGS_TO, "bins", "binId"), parts.relations.single())
         assertEquals(io.github.basekt.schema.FieldType.REFERENCE, parts.fields.single { it.name == "binId" }.type)
@@ -90,6 +90,9 @@ class AdminRoutesTest {
         seedStore()
         assertEquals(listOf("p1", "p4"), ids("$base/resources/parts/records?search=bolt", "keeper"))
         assertEquals(listOf("p1"), ids("$base/resources/parts/records?search=bolt&binId=b1", "keeper"))
+        // A search finds a record by its whole id too, in either case, and not by part of it.
+        assertEquals(listOf("p3"), ids("$base/resources/parts/records?search=P3", "keeper"))
+        assertEquals(emptyList(), ids("$base/resources/parts/records?search=p", "keeper"))
         assertEquals(listOf("p1", "p2", "p4", "p3"), ids("$base/resources/parts/records?sort=-quantity", "keeper"))
 
         // "=SUM(A1)" sorts before "Bolt" and "Nut".

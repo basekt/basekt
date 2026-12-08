@@ -17,6 +17,10 @@ install(BaseKtAdmin) { path = "/admin/api" }           // basekt-admin-api
 | `POST /resources/{name}/records/{id}/restore`, `POST /resources/{name}/bulk-restore` | restore one or several [deleted records](deleted-records.md), reporting each one |
 | `GET /resources/{name}/export.csv` | the list as CSV |
 
+`search` finds the records whose text fields contain the text, ignoring case, and the record whose id is the text,
+as typed or all in upper or lower case: a code such as `TG9CJ4` is found from `tg9cj4` too, but not from part of
+it. `/schema` lists what it looks in as `searchable`: the text fields, then `id`.
+
 On a resource that [keeps its deleted records](deleted-records.md), `/schema` names its `deletedField`, the list,
 a record's read and the CSV export take `deleted=only` or `deleted=include`, and a `DELETE` takes `permanent=true`.
 
