@@ -52,7 +52,7 @@ class AdminHiddenFieldsTest {
 
         val schema = client.get("/admin/api/schema").json()["resources"]!!.jsonArray.single().jsonObject
         assertEquals(listOf("name"), schema["fields"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content })
-        assertEquals(listOf("name"), schema["searchable"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("name", "id"), schema["searchable"]!!.jsonArray.map { it.jsonPrimitive.content })
         assertEquals(listOf("id", "name"), schema["sortable"]!!.jsonArray.map { it.jsonPrimitive.content })
 
         val record = client.get("/admin/api/resources/dogs/records").json()["items"]!!.jsonArray.single().jsonObject

@@ -1,5 +1,6 @@
 package io.github.basekt.admin
 
+import io.github.basekt.data.Comparison
 import io.github.basekt.data.Counting
 import io.github.basekt.data.Filter
 import io.github.basekt.data.InvalidQueryException
@@ -11,6 +12,7 @@ import io.github.basekt.schema.Operation
 import io.github.basekt.schema.Relation
 import io.github.basekt.schema.Report
 import io.github.basekt.schema.Resource
+import io.github.basekt.schema.Value
 import io.github.basekt.schema.encodeRecord
 import io.github.basekt.schema.isStructured
 import io.github.basekt.schema.toJson
@@ -253,10 +255,16 @@ private fun Field.toAdmin(scopedValues: Set<String>?): AdminField =
 /** The fields a panel may show: the ones that aren't [Field.hidden]. */
 private fun Resource.visibleFields(): List<Field> = fields.filterNot { it.hidden }
 
-/** The text fields that `search` looks in: for a provided resource, the ones its [provider] can search. */
-private fun Resource.searchable(provider: RecordProvider?): List<String> =
-    visibleFields().filter { !it.isStructured && (it.type == FieldType.STRING || it.type == FieldType.ENUM) }.map { it.name }
+/**
+ * What `search` looks in: the text fields, then the id. For a provided resource, the text fields its [provider] can
+ * search, and the id when it filters ids by equality.
+ */
+private fun Resource.searchable(provider: RecordProvider?): List<String> {
+    val text = visibleFields().filter { !it.isStructured && (it.type == FieldType.STRING || it.type == FieldType.ENUM) }.map { it.name }
         .filter { provider == null || FilterOperator.CONTAINS in provider.filters[it].orEmpty() }
+    val ids = provider == null || provider.filters[Resource.ID].orEmpty().any { it == FilterOperator.EQ || it == FilterOperator.IN }
+    return if (ids) text + Resource.ID else text
+}
 
 /** Parses the list parameters: BaseKt's filters, sort, limit and cursor, plus `search` over the searchable fields. */
 private fun RoutingContext.query(runtime: BaseKtRuntime, resource: Resource, defaultLimit: Int, maxLimit: Int): Query {
@@ -376,10 +384,24 @@ private const val SEARCH = "search"
 /** The errors a bulk delete answers for all its ids at once: they hold for the resource, not one record. */
 private val perResource = setOf(ErrorCode.UNAUTHORIZED, ErrorCode.FORBIDDEN, ErrorCode.READ_ONLY)
 
-/** The condition the `search` parameter makes over the searchable fields, or `null` without one. */
+/**
+ * The condition the `search` parameter makes, or `null` without one: a searchable text field contains the text, in any
+ * case, or the record's id is the text.
+ */
 private fun search(resource: Resource, provider: RecordProvider?, parameters: Map<String, List<String>>): Filter? {
     val text = parameters[SEARCH]?.lastOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     val fields = resource.searchable(provider)
-    if (fields.isEmpty()) throw ApiException(ErrorCode.INVALID_QUERY, "'${resource.name}' has no text fields to search.")
-    return Filter.Or(fields.map { Filter.Contains(it, text) })
+    if (fields.isEmpty()) throw ApiException(ErrorCode.INVALID_QUERY, "'${resource.name}' has no fields to search.")
+    return Filter.Or(fields.map { if (it == Resource.ID) idSearch(text, provider) else Filter.Contains(it, text) })
+}
+
+/**
+ * The record whose id is [text] as typed, or all in upper or lower case: search ignores case, and ids such as codes are
+ * usually all one case, but an id can't be matched in any case without reading every one. A [provider] that filters
+ * ids by equality but not `in` gets one equality per spelling.
+ */
+private fun idSearch(text: String, provider: RecordProvider?): Filter {
+    val ids = listOf(text, text.uppercase(), text.lowercase()).distinct().map { Value.Text(it) }
+    return if (provider == null || FilterOperator.IN in provider.filters[Resource.ID].orEmpty()) Filter.In(Resource.ID, ids)
+    else Filter.Or(ids.map { Filter.Compare(Resource.ID, Comparison.EQ, it) })
 }

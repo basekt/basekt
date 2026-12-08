@@ -66,7 +66,7 @@ public data class AdminResource(
     val relations: List<AdminRelation>,
     /** The operations the caller may perform. */
     val operations: List<Operation>,
-    /** The fields that the list's `search` parameter looks in. */
+    /** What the list's `search` parameter looks in: the text fields it finds the text in, then `id` when it finds a record by its id. */
     val searchable: List<String>,
     /** The fields a list can sort by, including the id. */
     val sortable: List<String>,

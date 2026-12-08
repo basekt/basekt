@@ -46,11 +46,11 @@ private val helpDeskSchema: Schema = schema {
     }
 }
 
-/** The switchboard: a few callers in a list, filtered by line and searched by name. */
+/** The switchboard: a few callers in a list, filtered by line and searched by name or found by id. */
 private class Switchboard : RecordProvider {
     private val callers = listOf(caller("c1", "Ana", "sales", 40), caller("c2", "Ben", "support", 300), caller("c3", "Bea", "support", 15))
 
-    override val filters = mapOf("line" to setOf(FilterOperator.EQ), "name" to setOf(FilterOperator.CONTAINS))
+    override val filters = mapOf(Resource.ID to setOf(FilterOperator.EQ), "line" to setOf(FilterOperator.EQ), "name" to setOf(FilterOperator.CONTAINS))
     override val sorts = setOf("waitedSeconds")
 
     override suspend fun list(query: Query): Page = Page(callers.filter { query.filter?.let { f -> matches(f, it) } ?: true }.take(query.limit), null)
@@ -112,9 +112,9 @@ class AdminProvidedTest {
             assertTrue(callers["readOnly"]!!.jsonPrimitive.boolean)
             assertEquals(listOf("read"), callers["operations"]!!.jsonArray.map { it.jsonPrimitive.content })
             assertEquals(listOf("waitedSeconds"), callers["sortable"]!!.jsonArray.map { it.jsonPrimitive.content })
-            assertEquals(listOf("name"), callers["searchable"]!!.jsonArray.map { it.jsonPrimitive.content })
+            assertEquals(listOf("name", "id"), callers["searchable"]!!.jsonArray.map { it.jsonPrimitive.content })
             assertEquals(
-                """[{"field":"name","operators":["contains"]},{"field":"line","operators":["eq"]}]""",
+                """[{"field":"id","operators":["eq"]},{"field":"name","operators":["contains"]},{"field":"line","operators":["eq"]}]""",
                 callers["filters"].toString(),
             )
             assertEquals(listOf("pickUp"), callers["actions"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content })
@@ -132,6 +132,9 @@ class AdminProvidedTest {
             val body = page.json()
             assertEquals(listOf("c2", "c3"), body["items"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content })
             assertEquals(JsonNull, body["total"])
+            // Its provider filters ids by equality only, so the search asks for each spelling of the id.
+            val byId = client.get("/admin/api/resources/callers/records?search=C2") { asUser("agent") }
+            assertEquals(listOf("c2"), byId.json()["items"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content })
 
             val csv = client.get("/admin/api/resources/callers/export.csv") { asUser("agent") }
             assertEquals(HttpStatusCode.OK, csv.status)
